@@ -1,0 +1,4 @@
+# Solo si usas la CLI de Supabase. Mercado Pago no envía sesión, así que la función no exige JWT;
+# la función revisa ella misma la sesión del usuario cuando hace falta.
+[functions.mercadopago]
+verify_jwt = false

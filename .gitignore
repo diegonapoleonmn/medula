@@ -1,0 +1,3 @@
+# El banco completo nunca va al repositorio público: vive en Supabase.
+data/questions.json
+supabase/seed_*.sql
