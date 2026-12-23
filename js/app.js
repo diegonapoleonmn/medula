@@ -23,7 +23,7 @@ const dayOf = ts => { const d = new Date(ts); return Math.floor((d.getTime() - d
 /* ---------- estado ---------- */
 let DATA = null, BY = new Map(), SIMS = new Map(), TEMA = new Map(), ENG = null;
 let ST = null, sess = null, tick = null, authMsg = '';
-let F = { res: 'todas', conf: 'todas', flag: false, quick: false }, revLimit = 50, keepF = false;   // filtros de revisión
+let F = { cells: [], flag: false }, revLimit = 50, keepF = false;   // filtros de revisión (selección múltiple)   // filtros de revisión
 let simConfirm = false, aConfirm = false, sumQuery = '', sumArea = '';
 let ACC = null, PAYRET = null, payPoll = null;          // acceso pagado y vuelta desde Mercado Pago
 const locked = () => !!(ACC && ACC.required && !ACC.paid);
@@ -205,21 +205,24 @@ function simName(sm) {
 }
 
 /* ---------- filtros de revisión: resultado × seguridad, marcadas y el atajo "incorrectas y adivinadas" ---------- */
-const QUICK = () => ({ res: 'todas', conf: 'todas', flag: false, quick: true });
-const ALL = () => ({ res: 'todas', conf: 'todas', flag: false, quick: false });
+// Dos filas (Correctas / Incorrectas) × seguridad (Seguro / Dudé / Adiviné). Cada chip se prende y apaga solo;
+// se muestran las preguntas de cualquier casilla prendida. Sin casillas prendidas = todas. "Marcadas" se suma como condición.
+const CELLS = ['ok-s', 'ok-d', 'ok-g', 'bad-s', 'bad-d', 'bad-g'];
+const QUICK = () => ({ cells: ['bad-s', 'bad-d', 'bad-g', 'ok-g'], flag: false });
+const ALL = () => ({ cells: [], flag: false });
+const cellOf = (ok, conf) => (ok ? 'ok-' : 'bad-') + (conf === 's' || conf === 'g' ? conf : 'd');
 function passF(ok, conf, flagged) {
-  if (F.quick) return !ok || conf === 'g';
-  if (F.res === 'ok' && !ok) return false;
-  if (F.res === 'bad' && ok) return false;
-  if (F.conf !== 'todas' && conf !== F.conf) return false;
-  return !F.flag || !!flagged;
+  if (F.flag && !flagged) return false;
+  return !F.cells.length || F.cells.includes(cellOf(ok, conf));
 }
+const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 function filterBar() {
   const c = (act, arg, on, t) => `<button class="chip ${on ? 'on' : ''}" data-act="${act}" data-arg="${arg}">${t}</button>`;
+  const row = (k, name) => { const ks = ['s', 'd', 'g'].map(x => k + '-' + x), all = ks.every(x => F.cells.includes(x));
+    return `<div class="tabs">${c('frow', k, all, name)}${[['s', 'Seguro'], ['d', 'Dudé'], ['g', 'Adiviné']].map(([x, t]) => c('fcell', k + '-' + x, F.cells.includes(k + '-' + x), t)).join('')}</div>`; };
   return `<div class="filt">
-    <div class="tabs">${c('fq', '', F.quick, 'Incorrectas y adivinadas')}${c('fall', '', !F.quick && F.res === 'todas' && F.conf === 'todas' && !F.flag, 'Todas')}${c('fflag', '', !F.quick && F.flag, '⚑ Marcadas')}</div>
-    <div class="tabs"><span class="small mut fl">Resultado</span>${[['todas', 'Todas'], ['ok', 'Correctas'], ['bad', 'Incorrectas']].map(([k, t]) => c('fres', k, !F.quick && F.res === k, t)).join('')}</div>
-    <div class="tabs"><span class="small mut fl">Seguridad</span>${[['todas', 'Todas'], ['s', 'Seguro'], ['d', 'Dudé'], ['g', 'Adiviné']].map(([k, t]) => c('fconf', k, !F.quick && F.conf === k, t)).join('')}</div></div>`;
+    <div class="tabs">${c('fall', '', !F.cells.length && !F.flag, 'Todas')}${c('fq', '', sameSet(F.cells, QUICK().cells), 'Incorrectas y adivinadas')}${c('fflag', '', F.flag, '⚑ Marcadas')}</div>
+    ${row('ok', '✓ Correctas')}${row('bad', '✗ Incorrectas')}</div>`;
 }
 
 /* ---------- opciones y explicaciones ---------- */
@@ -510,9 +513,9 @@ const ACT = {
   simRedo: id => { if (!ACT._redo || ACT._redo !== id) { ACT._redo = id; toast('Vuelve a tocar el botón para borrar este intento'); return; } ACT._redo = null; delete ST.attempts[id]; store.deleteDoc('attempt:' + id); location.hash = 'sim-' + id; },
   fq: () => { F = QUICK(); revLimit = 50; route(); },
   fall: () => { F = ALL(); revLimit = 50; route(); },
-  fflag: () => { F = Object.assign({}, F, { quick: false, flag: F.quick ? true : !F.flag }); revLimit = 50; route(); },
-  fres: k => { F = Object.assign({}, F, { quick: false, res: k }); revLimit = 50; route(); },
-  fconf: k => { F = Object.assign({}, F, { quick: false, conf: k }); revLimit = 50; route(); },
+  fflag: () => { F = { cells: F.cells, flag: !F.flag }; revLimit = 50; route(); },
+  fcell: k => { const has = F.cells.includes(k); F = { cells: has ? F.cells.filter(x => x !== k) : [...F.cells, k], flag: F.flag }; revLimit = 50; route(); },
+  frow: k => { const ks = ['s', 'd', 'g'].map(x => k + '-' + x), all = ks.every(x => F.cells.includes(x)); F = { cells: all ? F.cells.filter(x => !ks.includes(x)) : [...new Set([...F.cells, ...ks])], flag: F.flag }; revLimit = 50; route(); },
   more: () => { revLimit += 50; const y = window.scrollY; reviewAll(); window.scrollTo(0, y); },
   revq: () => { F = QUICK(); keepF = true; location.hash = 'revisar'; },
   reva: () => { F = ALL(); keepF = true; location.hash = 'revisar'; },

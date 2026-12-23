@@ -64,7 +64,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
 .xb.xe{border-left-color:var(--acc2)}.xb.xt{border-left-color:var(--bad)}.xb.xd{border-left-color:var(--mut)}
 .tbw{overflow-x:auto;margin-top:12px;border:1px solid var(--line);border-radius:8px;-webkit-overflow-scrolling:touch}
 table.mdt{min-width:420px}table.mdt th{background:var(--bg2);white-space:nowrap}
-.filt .tabs{margin:6px 0}.filt .fl{min-width:74px}
+.filt .tabs{margin:6px 0}.filt [data-act="frow"]{min-width:128px;justify-content:flex-start}
 .stk{padding:0;min-height:0;border-radius:12px;color:var(--mut)}.stk.on{background:var(--bg2);color:var(--ink)}
 .conf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
 .nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
