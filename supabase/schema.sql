@@ -130,3 +130,15 @@ create index if not exists items_exam_idx on public.items (exam);
 create index if not exists reports_item_idx on public.reports (exam, item_id);
 
 -- Nota: los visitantes sin cuenta (rol anon) no tienen ninguna política, así que no pueden leer nada.
+
+-- Permisos de tabla. Los proyectos nuevos de Supabase ya no dan acceso automático a los roles
+-- authenticated y service_role: sin estas líneas sale "permission denied for table items".
+-- Las políticas de arriba siguen decidiendo qué filas ve cada usuario; anon no recibe nada.
+grant usage on schema public to authenticated, service_role;
+grant select on public.app_settings, public.items, public.sims, public.temas, public.payments, public.access to authenticated;
+grant select, insert, update, delete on public.user_docs to authenticated;
+grant insert on public.reports to authenticated;
+grant usage on all sequences in schema public to authenticated;
+-- La función mercadopago usa service_role para guardar pagos y dar o quitar acceso.
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
