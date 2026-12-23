@@ -8,5 +8,5 @@ export const NEXT_EXAM_DATE = '';        // ej. '2027-03-21T08:00:00-05:00'; vac
 export const REQUIRE_ACCESS = true;      // solo para el modo demo: true = muestra la versión gratis y el pago simulado (en Supabase lo decide app_settings)
 export const PRICE_LABEL = 'S/ 49';      // precio que se muestra (el que se cobra se pone en la función de Supabase: PRICE_PEN)
 export const ACCESS_LABEL = 'hasta el próximo ENAM';
-export const CATALOG = { preguntas: 1467, simulacros: 5, resumenes: 79 };  // lo que trae el acceso completo (texto de la página de compra)
+export const CATALOG = { preguntas: 1467, simulacros: 4, resumenes: 79 };  // lo que trae el acceso completo (texto de la página de compra)
 export const SUPPORT_CONTACT = '';       // correo o WhatsApp de soporte (opcional)

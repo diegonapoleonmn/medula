@@ -5,7 +5,7 @@ import { Engine, today, BASE_SIM } from './engine.js';
 /* ---------- constantes ---------- */
 const AREAS = { MED: ['Medicina', 40], PED: ['Pediatría', 34], EMG: ['Emergencias y críticos', 16], GO: ['Gineco-obstetricia', 30], CIR: ['Cirugía general', 30], SP: ['Salud pública y prevención', 14], CB: ['Ciencias básicas', 10], ETI: ['Ética', 2], INV: ['Investigación', 2], GES: ['Gestión', 2] };
 const CONF = [['s', 'Seguro'], ['d', 'Dudo'], ['g', 'Adiviné']];
-const ERR = [['k', 'No sabía'], ['r', 'Leí mal'], ['2', 'Dudé entre 2'], ['c', 'Cambié la respuesta']];
+const ERR = [['k', 'No sabía'], ['r', 'Leí mal']];   // "Leí mal" no cuenta para el modelo de riesgo (ver engine.trainingRows)
 const SEC = [['d', 'Definición'], ['c', 'Clínica'], ['dx', 'Diagnóstico'], ['m', 'Manejo']];
 const L = 'ABCD';
 const ZONES = [[0.7501, 'Muy fácil', 'Más de 75%: encuentras pocos vacíos. El banco te pondrá preguntas más difíciles.'], [0.70, 'Zona ideal', 'Entre 70 y 75%: cuesta lo justo para encontrar lo que te falta.'], [0, 'Exigente', 'Menos de 70%: muy duro. Revisa tus errores y los resúmenes.']];
@@ -22,7 +22,8 @@ const dayOf = ts => { const d = new Date(ts); return Math.floor((d.getTime() - d
 
 /* ---------- estado ---------- */
 let DATA = null, BY = new Map(), SIMS = new Map(), TEMA = new Map(), ENG = null;
-let ST = null, sess = null, tick = null, sheetFilter = 'todas', jtab = 'err', authMsg = '';
+let ST = null, sess = null, tick = null, authMsg = '';
+let F = { res: 'todas', conf: 'todas', flag: false, quick: false }, revLimit = 50, keepF = false;   // filtros de revisión
 let simConfirm = false, aConfirm = false, sumQuery = '', sumArea = '';
 let ACC = null, PAYRET = null, payPoll = null;          // acceso pagado y vuelta desde Mercado Pago
 const locked = () => !!(ACC && ACC.required && !ACC.paid);
@@ -64,7 +65,7 @@ function shell() {
     (store.user && DATA && locked() ? `<div class="freebar">Versión gratis: ${DATA.items.length} preguntas de muestra. <a href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a></div>` : '') +
     (store.status === 'error' ? '<div class="syncerr">No se pudo guardar en la nube. Se reintenta solo; tu avance queda guardado en este navegador.</div>' : '');
   const h = location.hash.slice(1) || 'inicio';
-  const items = store.user && DATA ? [['inicio', 'Inicio'], ['simulacros', 'Simulacros'], ['errores', 'Mis errores'], ['resumenes', 'Resúmenes'], ['historial', 'Historial'], ['ajustes', 'Ajustes'], ...(locked() ? [['comprar', 'Desbloquear']] : [])] : [];
+  const items = store.user && DATA ? [['inicio', 'Inicio'], ['historial', 'Historial'], ['simulacros', 'Simulacros'], ['resumenes', 'Resúmenes'], ['ajustes', 'Ajustes'], ...(locked() ? [['comprar', 'Desbloquear']] : [])] : [];
   $('#menu').innerHTML = items.map(([k, t]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${t}</a>`).join('');
 }
 
@@ -105,7 +106,8 @@ async function boot() {
       DATA = await store.loadContent();
       DATA.items = DATA.items.filter(i => !i.hidden);   // preguntas ocultas (clave por verificar) no salen en ningún modo
       BY = new Map(DATA.items.map(i => [i.id, i]));
-      for (const sm of DATA.sims) { sm.items = sm.items.filter(id => BY.has(id)); sm.n = sm.items.length; sm.minutes = sm.n; } SIMS = new Map(DATA.sims.map(s => [s.id, s])); TEMA = new Map(DATA.temas.map(t => [t.id, t]));
+      DATA.sims = DATA.sims.filter(sm => !/extra/i.test((sm.role || '') + ' ' + (sm.title || '')));   // solo los 4 simulacros
+      for (const sm of DATA.sims) { sm.items = sm.items.filter(id => BY.has(id)); sm.n = sm.items.length; sm.minutes = sm.n; sm.name = simName(sm); } SIMS = new Map(DATA.sims.map(s => [s.id, s])); TEMA = new Map(DATA.temas.map(t => [t.id, t]));
       ENG = new Engine(DATA.items);
     } catch (e) { DATA = null; app.innerHTML = `<div class="wrap"><h2>No se pudieron cargar las preguntas</h2><p class="mut">${esc(e.message)}</p><button data-act="reload">Reintentar</button></div>`; return; }
     if (!DATA.items.length) { const em = store.user.email; DATA = null; app.innerHTML = `<div class="wrap narrow"><h2>Tu cuenta aún no tiene acceso al banco</h2><p class="mut">Entraste como ${esc(em)}. Cuando se active tu acceso, recarga esta página.${C.SUPPORT_CONTACT ? ' Soporte: ' + esc(C.SUPPORT_CONTACT) : ''}</p><div class="nav"><button data-act="reload">Recargar</button><button data-act="logout">Cerrar sesión</button></div></div>`; return; }
@@ -128,6 +130,7 @@ function route() {
   if (!store.user) { leaveRunning(h); curView = h; shell(); return authView(['login', 'registro', 'olvide'].includes(h) ? h : 'login'); }
   if (h === 'nueva-clave') { curView = h; shell(); return authView('nueva-clave'); }
   if (!DATA || !ST) return boot();
+  if (/^(sesion-|resultado-|revisar$)/.test(h) && h !== curView) { if (!keepF) F = ALL(); keepF = false; revLimit = 50; }
   leaveRunning(h); curView = h; shell(); window.scrollTo(0, 0);
   let m;
   if (h === 'inicio') return home();
@@ -136,7 +139,8 @@ function route() {
   if (h === 'simulacros') return simList();
   if ((m = /^sim-(.+)$/.exec(h))) return simView(m[1]);
   if ((m = /^resultado-(.+)$/.exec(h))) return simResults(m[1]);
-  if (h === 'errores') return journal();
+  if (h === 'errores') { F = QUICK(); keepF = true; location.hash = 'revisar'; return; }
+  if (h === 'revisar') return reviewAll();
   if (h === 'resumenes') return summaries();
   if (h === 'historial') return history();
   if (h === 'ajustes') return settings();
@@ -171,7 +175,7 @@ function home() {
     <div class="row" style="align-items:flex-end"><div><p class="mut small" style="margin:0">Hola, ${esc(store.user.email)}</p><h1>Tu preparación</h1></div><span class="sp"></span>
       <div class="card" style="padding:12px 18px"><div class="mut small">${C.EXAM_LABEL}</div><div class="big">${days === null ? '—' : Math.max(0, days)}</div><div class="small mut">${days === null ? 'fecha por confirmar' : days === 1 ? 'día' : 'días'}</div></div></div>
     ${locked() ? `<div class="card" style="margin-top:18px;border-color:var(--acc2)"><strong>Estás en la versión gratis.</strong> <span class="mut">Tienes ${DATA.items.length} preguntas de muestra con explicación. Desbloquea las ${C.CATALOG.preguntas}, los ${C.CATALOG.simulacros} simulacros y los ${C.CATALOG.resumenes} resúmenes ${esc(C.ACCESS_LABEL)}.</span><div class="nav"><a class="btn pri" href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a></div></div>`
-    : !base || base.status !== 'done' ? `<div class="card" style="margin-top:18px;border-color:var(--acc2)"><strong>Empieza por el simulacro de línea base.</strong> <span class="mut">Con él la web aprende qué temas te cuestan y elige mejor tus preguntas.</span><div class="nav"><a class="btn pri" href="#sim-${BASE_SIM}">${base ? 'Continuar' : 'Hacer'} la línea base</a></div></div>` : ''}
+    : !base || base.status !== 'done' ? `<div class="card" style="margin-top:18px;border-color:var(--acc2)"><strong>Empieza por el Simulacro 1 (base).</strong> <span class="mut">Así la web aprende qué temas te cuestan.</span><div class="nav"><a class="btn pri" href="#sim-${BASE_SIM}">${base ? 'Continuar' : 'Hacer'} el Simulacro 1</a></div></div>` : ''}
     <div class="grid g3" style="margin-top:18px">
       <div class="card"><div class="mut small">Banco respondido</div><div class="big">${seen}<span class="mut" style="font-size:20px">/${pool.length}</span></div></div>
       <div class="card"><div class="mut small">Aciertos (sin adivinar)</div><div class="big">${pct(ok, rs.length)}%</div><div class="small mut">${rs.length} respuestas en bloques</div></div>
@@ -181,17 +185,41 @@ function home() {
       <div class="card"><h3>Plan de hoy</h3><p class="mut small">${plan.blocks} bloques de ${plan.size} preguntas · llevas ${dt} de ${goal}</p>
         <div class="bar" style="margin:8px 0 14px"><i style="width:${Math.min(100, pct(dt, goal))}%"></i></div>
         <div class="nav">${oa ? `<button class="pri" data-act="resumeA" data-arg="${esc(oa.id)}">Continuar Bloque A (${Object.keys(oa.ans || {}).length}/${oa.ids.length})</button>` : `<a class="btn pri" href="#bloque-a">Empezar Bloque A · ${plan.size} preguntas</a>`}<a class="btn" href="#ajustes">Cambiar plan</a></div>
-        <p class="small mut" style="margin-top:10px">El Bloque A mezcla preguntas que no has visto (primero temas frecuentes) con las que más riesgo tienes de fallar, y tus repasos del día. 1 minuto por pregunta; la explicación sale al terminar.</p></div>
-      <div class="card"><h3>Simulacros</h3>${paused.map(s => `<p class="small">⏸ ${esc(s.title)} en pausa · <a href="#sim-${esc(s.id)}">continuar</a></p>`).join('')}
+        <p class="small mut" style="margin-top:10px">Preguntas nuevas y tus repasos · 1 min por pregunta.</p></div>
+      <div class="card"><h3>Simulacros</h3>${paused.map(s => `<p class="small">⏸ ${esc(s.name)} en pausa · <a href="#sim-${esc(s.id)}">continuar</a></p>`).join('')}
         <div class="list" style="margin-top:8px">${DATA.sims.map(s => simLine(s)).join('')}</div></div>
     </div>
     <div class="card" style="margin-top:18px"><h3>Por área</h3><p class="mut small">Bloques y simulacros terminados. En rojo, menos de 60%.</p>${areaBars(allAnswers())}</div>
   </div>`;
 }
 function simLine(s) {
-  if (locked()) return `<div class="li"><div><div class="t">🔒 ${esc(s.role || '')}</div><div class="small mut">${esc(s.title)}</div></div><span class="sp"></span><a class="btn" href="#comprar">Desbloquear</a></div>`;
+  if (locked()) return `<div class="li"><div><div class="t">🔒 ${esc(s.name)}</div><div class="small mut">${s.n} preguntas</div></div><span class="sp"></span><a class="btn" href="#comprar">Desbloquear</a></div>`;
   const a = ST.attempts[s.id]; const st = !a ? '' : a.status === 'done' ? `<span class="pill ok">nota ${(a.score.c * 20 / a.score.n).toFixed(1)}</span>` : '<span class="pill warn">en pausa</span>';
-  return `<div class="li"><div><div class="t">${esc(s.role || '')}</div><div class="small mut">${esc(s.title)} · ${s.n} preguntas</div></div><span class="sp"></span>${st}<a class="btn" href="#${a && a.status === 'done' ? 'resultado-' : 'sim-'}${esc(s.id)}">${!a ? 'Hacer' : a.status === 'done' ? 'Ver' : 'Continuar'}</a></div>`;
+  return `<div class="li"><div><div class="t">${esc(s.name)}</div><div class="small mut">${s.n} preguntas</div></div><span class="sp"></span>${st}<a class="btn" href="#${a && a.status === 'done' ? 'resultado-' : 'sim-'}${esc(s.id)}">${!a ? 'Hacer' : a.status === 'done' ? 'Ver' : 'Continuar'}</a></div>`;
+}
+
+// "Simulacro 1 · Línea base" → "Simulacro 1 (base)"; "Simulacro 4 · Final" → "Simulacro 4 (final)"; el resto, solo "Simulacro N"
+function simName(sm) {
+  const base = String(sm.title || 'Simulacro').split('·')[0].trim(), r = ((sm.role || '') + ' ' + (sm.title || '')).toLowerCase();
+  return base + (/base/.test(r) ? ' (base)' : /final/.test(r) ? ' (final)' : '');
+}
+
+/* ---------- filtros de revisión: resultado × seguridad, marcadas y el atajo "incorrectas y adivinadas" ---------- */
+const QUICK = () => ({ res: 'todas', conf: 'todas', flag: false, quick: true });
+const ALL = () => ({ res: 'todas', conf: 'todas', flag: false, quick: false });
+function passF(ok, conf, flagged) {
+  if (F.quick) return !ok || conf === 'g';
+  if (F.res === 'ok' && !ok) return false;
+  if (F.res === 'bad' && ok) return false;
+  if (F.conf !== 'todas' && conf !== F.conf) return false;
+  return !F.flag || !!flagged;
+}
+function filterBar() {
+  const c = (act, arg, on, t) => `<button class="chip ${on ? 'on' : ''}" data-act="${act}" data-arg="${arg}">${t}</button>`;
+  return `<div class="filt">
+    <div class="tabs">${c('fq', '', F.quick, 'Incorrectas y adivinadas')}${c('fall', '', !F.quick && F.res === 'todas' && F.conf === 'todas' && !F.flag, 'Todas')}${c('fflag', '', !F.quick && F.flag, '⚑ Marcadas')}</div>
+    <div class="tabs"><span class="small mut fl">Resultado</span>${[['todas', 'Todas'], ['ok', 'Correctas'], ['bad', 'Incorrectas']].map(([k, t]) => c('fres', k, !F.quick && F.res === k, t)).join('')}</div>
+    <div class="tabs"><span class="small mut fl">Seguridad</span>${[['todas', 'Todas'], ['s', 'Seguro'], ['d', 'Dudé'], ['g', 'Adiviné']].map(([k, t]) => c('fconf', k, !F.quick && F.conf === k, t)).join('')}</div></div>`;
 }
 
 /* ---------- opciones y explicaciones ---------- */
@@ -200,10 +228,21 @@ function optsHTML(it, ans, act, strike) {
     return `<div class="orow"><button class="opt ${ans === l ? 'sel' : ''} ${x ? 'x' : ''}" data-act="${act}" data-arg="${l}"><b>${l}</b><span>${esc(o)}</span></button><button class="stk ${x ? 'on' : ''}" data-act="strike" data-arg="${l}" title="Tachar" aria-label="Tachar ${l}">✕</button></div>`; }).join('');
 }
 function revealHTML(it, ans) {
-  const opts = it.o.map((o, j) => { const l = L[j], good = l === it.k, mine = l === ans;
-    return `<div><button class="opt ${good ? 'good' : mine ? 'wrong' : ''}" disabled><b>${l}</b><span>${esc(o)}${good ? ' ✓' : mine ? ' ✗' : ''}</span></button>${it.x && it.x[j] ? `<p class="oxp">${md(it.x[j])}</p>` : ''}</div>`; }).join('');
+  const opts = it.o.map((o, j) => { const l = L[j], good = l === it.k, mine = l === ans, xp = it.x && it.x[j];
+    return `<div class="opt rv ${good ? 'good' : mine ? 'wrong' : ''}"><div class="ol"><b>${l}</b><span>${esc(o)}${good ? ' ✓' : mine ? ' ✗' : ''}</span></div>${xp ? `<p class="oxp">${md(xp)}</p>` : ''}</div>`; }).join('');
   const t = it.tema && TEMA.get(it.tema);
-  return `<div class="opts">${opts}</div>${it.p ? `<div class="rec">💡 <strong>Para recordar:</strong> ${md(it.p)}</div>` : ''}${t ? temaHTML(t) : ''}`;
+  const box = (cls, ico, name, v) => v && String(v).trim() ? `<div class="xb ${cls}"><strong>${ico} ${name}</strong><div>${md(v)}</div></div>` : '';
+  return `<div class="opts">${opts}</div>${box('xe', '🩺', 'Explicación', it.e)}${box('xt', '🪤', 'Trampa', it.t)}${box('xd', '🕵', 'Tip sucio', it.d)}${box('rec', '💡', 'Para recordar', it.p)}${mdTable(it.tb)}${t ? temaHTML(t) : ''}`;
+}
+// Tabla en markdown (| a | b |) → tabla HTML con scroll horizontal en pantallas chicas
+function mdTable(src) {
+  if (!src || !String(src).trim()) return '';
+  const lines = String(src).trim().split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const cells = ln => ln.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+  const rows = lines.filter(ln => ln.includes('|') && !/^\|?\s*:?-{2,}/.test(ln)).map(cells);
+  if (rows.length < 2) return `<div class="xb"><div>${md(src)}</div></div>`;
+  const [h, ...body] = rows;
+  return `<div class="tbw"><table class="tb mdt"><thead><tr>${h.map(c => `<th>${md(c)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${h.map((_, i) => `<td>${md(r[i] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 const bullets = v => (Array.isArray(v) ? v : v ? [v] : []).filter(Boolean).map(x => `<li>${md(x)}</li>`).join('');
 function temaHTML(t, open) { return `<details class="sum" ${open ? 'open' : ''}><summary>📘 Resumen del tema: ${esc(t.t)}</summary>${SEC.map(([k, n]) => t.r && t.r[k] && t.r[k].length ? `<div class="sec"><strong>${n}</strong><ul>${bullets(t.r[k])}</ul></div>` : '').join('')}</details>`; }
@@ -229,8 +268,8 @@ function blockA() {
   if (!sess || sess.mode !== 'A') {
     const oa = openA(); if (oa) return resumeA(oa.id);
     const units = ENG.selectBlockA(ST, ST.study.plan.size);
-    if (!units.length && locked()) { app.innerHTML = `<div class="wrap narrow"><h1>Terminaste la muestra gratis</h1><p class="mut">Respondiste las ${DATA.items.length} preguntas de muestra. Con el acceso completo tienes ${C.CATALOG.preguntas} preguntas con explicación, ${C.CATALOG.simulacros} simulacros y ${C.CATALOG.resumenes} resúmenes, y tu progreso sigue donde lo dejaste.</p><div class="nav"><a class="btn pri" href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a><a class="btn" href="#errores">Mis errores</a></div></div>`; return; }
-    if (!units.length) { app.innerHTML = `<div class="wrap narrow"><h1>Respondiste todo el banco</h1><p class="mut">No quedan preguntas nuevas ni repasos para hoy. Haz un simulacro o revisa tus errores.</p><div class="nav"><a class="btn pri" href="#simulacros">Simulacros</a><a class="btn" href="#errores">Mis errores</a></div></div>`; return; }
+    if (!units.length && locked()) { app.innerHTML = `<div class="wrap narrow"><h1>Terminaste la muestra gratis</h1><p class="mut">Respondiste las ${DATA.items.length} preguntas de muestra. Con el acceso completo tienes ${C.CATALOG.preguntas} preguntas con explicación, ${C.CATALOG.simulacros} simulacros y ${C.CATALOG.resumenes} resúmenes, y tu progreso sigue donde lo dejaste.</p><div class="nav"><a class="btn pri" href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a><a class="btn" href="#revisar">Revisar mis preguntas</a></div></div>`; return; }
+    if (!units.length) { app.innerHTML = `<div class="wrap narrow"><h1>Respondiste todo el banco</h1><p class="mut">No quedan preguntas nuevas ni repasos para hoy. Haz un simulacro o revisa tus preguntas.</p><div class="nav"><a class="btn pri" href="#simulacros">Simulacros</a><a class="btn" href="#revisar">Revisar mis preguntas</a></div></div>`; return; }
     sess = { id: 's' + Date.now(), mode: 'A', start: Date.now(), list: units.map(u => u.it), ps: units.map(u => Math.round(u.p * 100) / 100), reps: units.map(u => u.rep ? 1 : 0), i: 0, ans: {}, conf: {}, flags: {}, strike: {}, left: units.length * 60, tt: {}, done: false };
     saveSess(packA());
   }
@@ -268,24 +307,23 @@ function reviewA(id) {
   if (x.open) return resumeA(id);
   const items = (x.items || []).map(r => ({ r, it: BY.get(r.id) })).filter(z => z.it);
   const c = items.filter(z => z.r.ok).length, cs = items.filter(z => z.r.ok && z.r.conf !== 'g').length, n = items.length, z = zoneOf(n ? cs / n : 0);
-  const f = { todas: () => true, incorrectas: z => !z.r.ok || z.r.conf === 'g', marcadas: z => z.r.f }[sheetFilter] || (() => true);
-  const shown = items.filter(f);
+  const shown = items.filter(z => passF(z.r.ok, z.r.conf, z.r.f));
   app.innerHTML = `<div class="wrap narrow"><p class="mut small" style="margin:0">Bloque A · ${fdate(x.start)}</p><h1>${c} de ${n} correctas</h1>
     <p class="mut">${n ? `${pct(cs, n)}% sin contar adivinadas · <strong>${z[1]}</strong>: ${z[2]}` : 'No respondiste preguntas en este bloque.'}</p>
     ${(x.ids || []).length - n > 0 ? `<p class="small mut">${x.ids.length - n} quedaron sin responder y vuelven al banco.</p>` : ''}
-    <div class="tabs">${[['todas', 'Todas'], ['incorrectas', 'Incorrectas y adivinadas'], ['marcadas', 'Marcadas']].map(([k, t]) => `<button class="chip ${sheetFilter === k ? 'on' : ''}" data-act="filt" data-arg="${k}">${t}</button>`).join('')}</div>
+    ${filterBar()}
     <div>${shown.map(({ r, it }) => reviewItem(it, r.a, r.conf, `<span>Pregunta ${items.findIndex(q => q.it.id === it.id) + 1}</span>`, { rep: r.rep })).join('') || '<p class="mut">Nada que mostrar con este filtro.</p>'}</div>
     <div class="nav"><a class="btn pri" href="#inicio">Volver al inicio</a></div></div>`;
 }
 
 /* ---------- simulacros ---------- */
-function simList() { app.innerHTML = `<div class="wrap narrow"><h1>Simulacros</h1><p class="mut">Exámenes completos con tiempo real (1 minuto por pregunta). Puedes pausar y continuar. Te recomiendo este orden: línea base, controles y final.</p><div class="list" style="margin-top:14px">${DATA.sims.map(simLine).join('')}</div></div>`; }
+function simList() { app.innerHTML = `<div class="wrap narrow"><h1>Simulacros</h1><div class="list" style="margin-top:14px">${DATA.sims.map(simLine).join('')}</div></div>`; }
 function simView(id) {
   const s = SIMS.get(id); if (!s) { location.hash = 'simulacros'; return; }
   if (locked() || !s.n) { location.hash = 'comprar'; return; }
   const a = ST.attempts[id];
   if (a && a.status === 'done') { location.hash = 'resultado-' + id; return; }
-  if (!a) { app.innerHTML = `<div class="wrap narrow"><p class="mut small" style="margin:0">${esc(s.role || 'Simulacro')}</p><h1>${esc(s.title)}</h1><p class="mut">${s.n} preguntas · ${fmt(s.minutes * 60)} de tiempo. Las respuestas y explicaciones se ven al terminar. Puedes pausar cuando quieras.</p>${id === BASE_SIM ? '<p class="small">Este es tu simulacro de línea base: con él la web aprende qué temas te cuestan.</p>' : ''}<div class="nav"><button class="pri" data-act="simStart" data-arg="${esc(id)}">Empezar</button><a class="btn" href="#simulacros">Volver</a></div></div>`; return; }
+  if (!a) { app.innerHTML = `<div class="wrap narrow"><h1>${esc(s.name)}</h1><p class="mut">${s.n} preguntas · ${fmt(s.minutes * 60)} · las respuestas se ven al terminar.</p><div class="nav"><button class="pri" data-act="simStart" data-arg="${esc(id)}">Empezar</button><a class="btn" href="#simulacros">Volver</a></div></div>`; return; }
   if (a.status === 'paused') { a.status = 'running'; saveAttempt(id); }
   renderSim(id);
   clearInterval(tick);
@@ -303,7 +341,7 @@ function renderSim(id) {
   app.innerHTML = `<div class="wrap"><div class="ex"><section>
     <div class="sessbar"><button data-act="simPause" data-arg="${esc(id)}">⏸ Pausar</button><button data-act="simFin" data-arg="${esc(id)}">🏁 Terminar</button></div>
     ${simConfirm ? `<div class="card" style="border-color:var(--warn);margin-bottom:12px"><strong>¿Terminar el simulacro?</strong> <span class="mut">${ids.length - done ? `Te faltan ${ids.length - done} sin responder; cuentan como incorrectas.` : 'Ya respondiste todas.'}</span><div class="nav"><button class="pri" data-act="simFinYes" data-arg="${esc(id)}">Sí, terminar</button><button data-act="simFinNo">Seguir</button></div></div>` : ''}
-    <div class="qn"><button class="flagb ${a.flags[it.id] ? 'on' : ''}" data-act="flagS" data-arg="${esc(id)}">⚑ ${a.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>${esc(s.title)} · pregunta ${i + 1} de ${ids.length}</span><span class="sp"></span><span class="timer" id="tmS">${fmt(a.left)}</span></div>
+    <div class="qn"><button class="flagb ${a.flags[it.id] ? 'on' : ''}" data-act="flagS" data-arg="${esc(id)}">⚑ ${a.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>${esc(s.name)} · ${i + 1} de ${ids.length}</span><span class="sp"></span><span class="timer" id="tmS">${fmt(a.left)}</span></div>
     <p class="stem">${esc(it.s)}</p><div class="opts">${optsHTML(it, a.answers[it.id], 'pickS', (a.strike || {})[it.id])}</div>
     <div class="conf"><span class="small mut">¿Qué tan seguro?</span>${CONF.map(([k, t]) => `<button class="chip ${a.conf[it.id] === k ? 'on' : ''}" data-act="confS" data-arg="${k}">${t}</button>`).join('')}</div>
     <div class="nav"><button data-act="movS" data-arg="-1" ${i === 0 ? 'disabled' : ''}>← Anterior</button><button class="pri" data-act="movS" data-arg="1" ${i === ids.length - 1 ? 'disabled' : ''}>Siguiente →</button></div>
@@ -318,50 +356,42 @@ function scoreSim(id) {
 }
 function finishSim(id) {
   clearInterval(tick); const a = ST.attempts[id]; a.status = 'done'; a.finishedAt = Date.now(); a.hold = false; const sc = scoreSim(id); a.score = { c: sc.c, n: sc.n };
-  saveAttempt(id); simConfirm = false; sheetFilter = 'incorrectas'; location.hash = 'resultado-' + id;
+  saveAttempt(id); simConfirm = false; F = QUICK(); keepF = true; location.hash = 'resultado-' + id;
 }
 function simResults(id) {
   const s = SIMS.get(id), a = ST.attempts[id]; if (!s || !a || a.status !== 'done') { location.hash = 'sim-' + id; return; }
   const sc = scoreSim(id), nota = sc.c * 20 / sc.n;
   const rows = s.items.map((qid, j) => ({ it: BY.get(qid), j })).filter(x => x.it);
-  const f = { todas: () => true, incorrectas: x => a.answers[x.it.id] !== x.it.k || a.conf[x.it.id] === 'g', marcadas: x => a.flags[x.it.id] }[sheetFilter] || (() => true);
-  const shown = rows.filter(f);
+  const shown = rows.filter(x => passF(a.answers[x.it.id] === x.it.k, a.conf[x.it.id], a.flags[x.it.id]));
   const confRow = (k, t) => { const [c, n] = sc.cf[k]; return n ? `<tr><td>${t}</td><td>${n}</td><td>${pct(c, n)}%</td></tr>` : ''; };
-  app.innerHTML = `<div class="wrap narrow"><p class="mut small" style="margin:0">${esc(s.role || 'Simulacro')} · ${fdate(a.finishedAt)}</p><h1>${esc(s.title)}</h1>
+  app.innerHTML = `<div class="wrap narrow"><p class="mut small" style="margin:0">${fdate(a.finishedAt)}</p><h1>${esc(s.name)}</h1>
     <div class="grid g3" style="margin-top:14px"><div class="card"><div class="mut small">Nota</div><div class="big">${nota.toFixed(2)}</div><div class="small mut">sobre 20</div></div><div class="card"><div class="mut small">Correctas</div><div class="big">${sc.c}<span class="mut" style="font-size:20px">/${sc.n}</span></div><div class="small mut">${pct(sc.c, sc.n)}%</div></div>
     <div class="card"><div class="mut small">Por seguridad</div><table class="tb"><tr><th></th><th>n</th><th>bien</th></tr>${confRow('s', 'Seguro')}${confRow('d', 'Dudo')}${confRow('g', 'Adiviné')}${confRow('n', 'Sin marcar')}</table></div></div>
     <div class="card" style="margin-top:16px"><h3>Por área</h3>${areaBars(rows.map(x => ({ it: x.it, ok: a.answers[x.it.id] === x.it.k })))}</div>
     <h2 style="margin-top:24px">Revisión</h2>
-    <div class="tabs">${[['incorrectas', 'Incorrectas y adivinadas'], ['marcadas', 'Marcadas'], ['todas', 'Todas']].map(([k, t]) => `<button class="chip ${sheetFilter === k ? 'on' : ''}" data-act="filt" data-arg="${k}">${t}</button>`).join('')}</div>
+    ${filterBar()}
     <div>${shown.map(x => reviewItem(x.it, a.answers[x.it.id], a.conf[x.it.id], `<span>Pregunta ${x.j + 1}</span>`)).join('') || '<p class="mut">Nada que mostrar con este filtro.</p>'}</div>
     <div class="nav"><a class="btn pri" href="#inicio">Volver al inicio</a><button data-act="simRedo" data-arg="${esc(id)}">Borrar y volver a hacerlo</button></div></div>`;
 }
 
-/* ---------- diario de errores ---------- */
-function errorRows() {
-  const rows = [], st = ST.study;
-  for (const [id, r] of Object.entries(st.resp)) { const it = BY.get(id); const rp = st.rep[id]; if (!it) continue; if (!r.ok || r.conf === 'g' || rp) rows.push({ it, a: r.a, conf: r.conf, ok: r.ok, ts: r.ts, src: 'Bloque A', rep: rp }); }
+/* ---------- revisar todas mis preguntas (reemplaza "Mis errores") ---------- */
+function answerRows() {   // una fila por respuesta: bloques (la última) + simulacros terminados
+  const rows = [], st = ST.study, flagged = new Set();
+  for (const x of Object.values(ST.sessions)) for (const r of (x.items || [])) if (r.f) flagged.add(r.id);
+  for (const [id, r] of Object.entries(st.resp)) { const it = BY.get(id); if (it) rows.push({ it, a: r.a, conf: r.conf, ok: r.ok, ts: r.ts, src: 'Bloque A', f: flagged.has(id), rep: st.rep[id] }); }
   for (const [sid, a] of Object.entries(ST.attempts)) { if (a.status !== 'done') continue; const s = SIMS.get(sid); if (!s) continue;
-    s.items.forEach((qid, j) => { const it = BY.get(qid), an = a.answers[qid]; if (it && an && (an !== it.k || a.conf[qid] === 'g')) rows.push({ it, a: an, conf: a.conf[qid], ok: an === it.k, ts: a.finishedAt, src: (s.role || s.title) + ' · pregunta ' + (j + 1) }); }); }
-  rows.sort((x, y) => ((y.conf === 's' && !y.ok) - (x.conf === 's' && !x.ok)) || (y.ts - x.ts));
+    s.items.forEach((qid, j) => { const it = BY.get(qid), an = a.answers[qid]; if (it && an) rows.push({ it, a: an, conf: a.conf[qid], ok: an === it.k, ts: a.finishedAt, src: s.name + ' · pregunta ' + (j + 1), f: !!a.flags[qid] }); }); }
+  rows.sort((x, y) => y.ts - x.ts);
   return rows;
 }
-function journal() {
-  const rows = errorRows();
-  const tabs = `<div class="tabs"><button class="chip ${jtab === 'err' ? 'on' : ''}" data-act="jtab" data-arg="err">❌ Errores (${rows.length})</button><button class="chip ${jtab === 'temas' ? 'on' : ''}" data-act="jtab" data-arg="temas">📘 Repasar temas</button></div>`;
-  let body;
-  if (jtab === 'temas') {
-    const G = new Map(); let none = 0;
-    for (const r of rows) { const t = r.it.tema && TEMA.get(r.it.tema); if (!t) { none++; continue; } const g = G.get(t.id) || { t, n: 0, sure: 0 }; g.n++; if (r.conf === 's' && !r.ok) g.sure++; G.set(t.id, g); }
-    const list = [...G.values()].sort((a, b) => (b.sure - a.sure) || (b.n - a.n));
-    body = `<p class="mut">Los temas de tus errores con su resumen. Primero los que más fallas (● = fallaste estando seguro).</p>${list.map(g => `<div class="ri"><div class="qn"><span>${g.sure ? '<span style="color:var(--acc)">●</span> ' : ''}${esc(g.t.t)}</span><span class="pill">${g.n} error${g.n > 1 ? 'es' : ''}</span></div>${temaHTML(g.t)}</div>`).join('') || '<p class="mut">Aún no hay temas.</p>'}${none ? `<p class="small mut">${none} error${none > 1 ? 'es' : ''} sin resumen asignado.</p>` : ''}`;
-  } else {
-    body = `<p class="mut">Lo que fallaste o acertaste adivinando, en bloques y simulacros. Con ● lo que fallaste estando seguro. Los errores de bloques vuelven como repaso a los 1, 3 y 7 días.</p>${rows.map(r => {
-      const rp = r.rep ? (r.rep.mastered ? '<span class="pill ok">repaso dominado</span>' : `<span class="pill rep">repaso ${r.rep.due <= today() ? 'para hoy' : 'en ' + (r.rep.due - today()) + ' d'}</span>`) : '';
-      return `<div class="ri"><div class="qn"><span>${r.conf === 's' && !r.ok ? '<span style="color:var(--acc)">●</span> ' : ''}${esc(r.src)}</span>${areaPill(r.it)}${rp}${r.ok && r.conf !== 'g' ? '<span class="pill ok">ya la acertaste</span>' : ''}</div>
-      ${r.it.p ? `<p style="margin:6px 0 0"><strong>${md(r.it.p)}</strong></p>` : ''}<details class="sum"><summary>Ver pregunta y explicación</summary><p class="stem" style="font-size:16px">${esc(r.it.s)}</p>${revealHTML(r.it, r.a)}${!r.ok || r.conf === 'g' ? errChips(r.it.id) : ''}<div class="nav">${reportHTML(r.it.id)}</div></details></div>`; }).join('') || '<p class="mut">Sin errores registrados todavía.</p>'}`;
-  }
-  app.innerHTML = `<div class="wrap narrow"><h1>Mis errores</h1>${tabs}${body}</div>`;
+function reviewAll() {
+  const rows = answerRows(), shown = rows.filter(r => passF(r.ok, r.conf, r.f));
+  const head = r => { const rp = r.rep ? (r.rep.mastered ? '<span class="pill ok">repaso dominado</span>' : `<span class="pill rep">repaso ${r.rep.due <= today() ? 'hoy' : 'en ' + (r.rep.due - today()) + ' d'}</span>`) : '';
+    return `<span>${esc(r.src)}</span><span class="pill ${r.ok ? 'ok' : 'bad'}">${r.ok ? (r.conf === 'g' ? 'bien, adivinada' : 'bien') : 'mal'}</span>${r.conf ? `<span class="pill">${CONF.find(c => c[0] === r.conf)[1]}</span>` : ''}${areaPill(r.it)}${rp}`; };
+  app.innerHTML = `<div class="wrap narrow"><p class="small" style="margin:0"><a href="#historial">← Historial</a></p><h1>Mis preguntas</h1>${filterBar()}
+    <p class="small mut">${shown.length} de ${rows.length}</p>
+    <div>${shown.slice(0, revLimit).map(r => `<div class="ri"><div class="qn">${head(r)}</div><details class="sum"><summary>${esc(r.it.s.slice(0, 110))}${r.it.s.length > 110 ? '…' : ''}</summary><p class="stem" style="font-size:16px">${esc(r.it.s)}</p>${revealHTML(r.it, r.a)}${!r.ok || r.conf === 'g' ? errChips(r.it.id) : ''}<div class="nav">${reportHTML(r.it.id)}</div></details></div>`).join('') || '<p class="mut">Nada que mostrar con este filtro.</p>'}</div>
+    ${shown.length > revLimit ? `<div class="nav"><button data-act="more">Ver ${Math.min(50, shown.length - revLimit)} más</button></div>` : ''}</div>`;
 }
 
 /* ---------- resúmenes ---------- */
@@ -370,7 +400,7 @@ function summaries() {
   const match = t => (!sumArea || t.area === sumArea) && (!q || (t.t + ' ' + t.kw + ' ' + JSON.stringify(t.r)).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q));
   const list = DATA.temas.filter(match);
   const areas = Object.keys(AREAS).filter(k => DATA.temas.some(t => t.area === k));
-  app.innerHTML = `<div class="wrap narrow"><h1>Resúmenes</h1><p class="mut">${DATA.temas.length} temas frecuentes con definición, clínica, diagnóstico y manejo.${locked() ? ` En la versión gratis ves ${DATA.temas.length} de ${C.CATALOG.resumenes}; <a href="#comprar">desbloquea el resto</a>.` : ''}</p>
+  app.innerHTML = `<div class="wrap narrow"><h1>Resúmenes</h1>${locked() ? `<p class="mut">En la versión gratis ves ${DATA.temas.length}, <a href="#comprar">desbloquea el resto</a>.</p>` : ''}
     <input id="sq" type="search" placeholder="Buscar tema (ej. preeclampsia, sepsis neonatal)" value="${esc(sumQuery)}" style="margin-top:10px">
     <div class="tabs"><button class="chip ${!sumArea ? 'on' : ''}" data-act="sarea" data-arg="">Todas</button>${areas.map(k => `<button class="chip ${sumArea === k ? 'on' : ''}" data-act="sarea" data-arg="${k}">${AREAS[k][0]}</button>`).join('')}</div>
     <div id="slist">${list.map(t => temaHTML(t, list.length <= 3)).join('') || '<p class="mut">Sin resultados.</p>'}</div></div>`;
@@ -382,7 +412,8 @@ function history() {
   const ses = Object.values(ST.sessions).filter(x => x.mode === 'A').sort((a, b) => b.start - a.start);
   const sims = DATA.sims.filter(s => ST.attempts[s.id] && ST.attempts[s.id].status === 'done');
   app.innerHTML = `<div class="wrap narrow"><h1>Historial</h1>
-    <h3 style="margin-top:18px">Simulacros</h3><div class="list" style="margin-top:8px">${sims.map(s => { const a = ST.attempts[s.id]; return `<div class="li"><div><div class="t">${esc(s.title)}</div><div class="small mut">${fdate(a.finishedAt)} · ${a.score.c}/${a.score.n}</div></div><span class="sp"></span><span class="pill ok">nota ${(a.score.c * 20 / a.score.n).toFixed(1)}</span><a class="btn" href="#resultado-${esc(s.id)}">Ver</a></div>`; }).join('') || '<p class="mut small">Aún no terminas ningún simulacro.</p>'}</div>
+    <div class="nav"><button class="pri" data-act="revq">Revisar incorrectas y adivinadas</button><button data-act="reva">Todas mis preguntas</button></div>
+    <h3 style="margin-top:18px">Simulacros</h3><div class="list" style="margin-top:8px">${sims.map(s => { const a = ST.attempts[s.id]; return `<div class="li"><div><div class="t">${esc(s.name)}</div><div class="small mut">${fdate(a.finishedAt)} · ${a.score.c}/${a.score.n}</div></div><span class="sp"></span><span class="pill ok">nota ${(a.score.c * 20 / a.score.n).toFixed(1)}</span><a class="btn" href="#resultado-${esc(s.id)}">Ver</a></div>`; }).join('') || '<p class="mut small">Aún no terminas ningún simulacro.</p>'}</div>
     <h3 style="margin-top:22px">Bloques</h3><div class="list" style="margin-top:8px">${ses.map(x => { const n = (x.items || []).length, c = (x.items || []).filter(i => i.ok).length;
       return `<div class="li"><div><div class="t">Bloque A · ${fdate(x.start)}</div><div class="small mut">${x.open ? `en curso · ${Object.keys(x.ans || {}).length} de ${x.ids.length}` : `${c} de ${n} correctas${n ? ' · ' + pct(c, n) + '%' : ''}`}</div></div><span class="sp"></span>${x.open ? `<button data-act="resumeA" data-arg="${esc(x.id)}">Continuar</button>` : `<a class="btn" href="#sesion-${esc(x.id)}">Ver</a>`}</div>`; }).join('') || '<p class="mut small">Aún no haces bloques.</p>'}</div></div>`;
 }
@@ -477,8 +508,14 @@ const ACT = {
   simFinNo: () => { simConfirm = false; renderSim(simId()); },
   simFinYes: id => finishSim(id),
   simRedo: id => { if (!ACT._redo || ACT._redo !== id) { ACT._redo = id; toast('Vuelve a tocar el botón para borrar este intento'); return; } ACT._redo = null; delete ST.attempts[id]; store.deleteDoc('attempt:' + id); location.hash = 'sim-' + id; },
-  filt: k => { sheetFilter = k; route(); },
-  jtab: k => { jtab = k; journal(); },
+  fq: () => { F = QUICK(); revLimit = 50; route(); },
+  fall: () => { F = ALL(); revLimit = 50; route(); },
+  fflag: () => { F = Object.assign({}, F, { quick: false, flag: F.quick ? true : !F.flag }); revLimit = 50; route(); },
+  fres: k => { F = Object.assign({}, F, { quick: false, res: k }); revLimit = 50; route(); },
+  fconf: k => { F = Object.assign({}, F, { quick: false, conf: k }); revLimit = 50; route(); },
+  more: () => { revLimit += 50; const y = window.scrollY; reviewAll(); window.scrollTo(0, y); },
+  revq: () => { F = QUICK(); keepF = true; location.hash = 'revisar'; },
+  reva: () => { F = ALL(); keepF = true; location.hash = 'revisar'; },
   sarea: k => { sumArea = k; summaries(); },
   errtag: arg => { const [id, k] = arg.split('|'); ST.study.err[id] = ST.study.err[id] === k ? undefined : k; if (!ST.study.err[id]) delete ST.study.err[id]; saveStudy();
     document.querySelectorAll(`[data-act="errtag"][data-arg^="${CSS.escape(id)}|"]`).forEach(b => b.classList.toggle('on', b.dataset.arg === id + '|' + ST.study.err[id])); },

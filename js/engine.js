@@ -46,8 +46,9 @@ export class Engine {
   static label(ok, conf) { return !ok ? 1 : conf === 'g' ? 0.8 : conf === 'd' ? 0.35 : 0; }
   trainingRows(ST) {
     const rows = []; const base = ST.attempts[BASE_SIM];
-    if (base && base.status === 'done') for (const [id, a] of Object.entries(base.answers || {})) { const it = this.byId.get(id); if (it) rows.push({ v: this.vec(it), y: Engine.label(a === it.k, (base.conf || {})[id]) }); }
-    for (const [id, r] of Object.entries(ST.study.resp)) { const it = this.byId.get(id); if (it) rows.push({ v: this.vec(it), y: Engine.label(r.ok, r.conf) }); }
+    const misread = id => (ST.study.err || {})[id] === 'r';   // "Leí mal": el error no cuenta como tema difícil
+    if (base && base.status === 'done') for (const [id, a] of Object.entries(base.answers || {})) { const it = this.byId.get(id); if (it && !(a !== it.k && misread(id))) rows.push({ v: this.vec(it), y: Engine.label(a === it.k, (base.conf || {})[id]) }); }
+    for (const [id, r] of Object.entries(ST.study.resp)) { const it = this.byId.get(id); if (it && !(!r.ok && misread(id))) rows.push({ v: this.vec(it), y: Engine.label(r.ok, r.conf) }); }
     return rows;
   }
   train(ST) {
