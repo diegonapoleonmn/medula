@@ -91,6 +91,10 @@ Para activarlo: Supabase → **SQL Editor** → pega todo `supabase/prueba_sin_c
 
 ## 9. Practicar por tema
 
-En el menú **Por tema** (y en una tarjeta del Inicio) cada persona arma su propio bloque, como el "Create Test" de UWorld: elige áreas y temas (varios a la vez), filtra por no vistas, incorrectas, marcadas o dudadas/adivinadas (también varias), decide cuántas preguntas (hasta 100) y el modo (estudio, o examen con o sin tiempo). Solo usa el banco, no los simulacros. El Bloque estándar sigue siendo lo recomendado en el Inicio.
+En el menú **Banco** se elige entre el Bloque estándar (recomendado) y **Practicar por tema**, donde cada persona arma su propio bloque, como el "Create Test" de UWorld: elige áreas y temas (varios a la vez), filtra por no vistas, incorrectas, marcadas o dudadas/adivinadas (también varias), decide cuántas preguntas (hasta 100) y el modo (estudio, o examen con o sin tiempo). Solo usa el banco, no los simulacros. El Bloque estándar sigue siendo lo recomendado en el Inicio.
 
 En la versión gratis y en el modo prueba se ve el banco completo, pero solo se puede practicar con las preguntas de muestra; el resto aparece con candado. Esos números salen de `js/catalog.js` (solo títulos de temas y cuántas preguntas hay en cada uno, sin preguntas). Si cambias o activas preguntas, vuelve a generarlo con `python3 tools/catalogo.py` (necesita `data/questions.json`, que no se sube a GitHub) y súbelo.
+
+## 10. Repasos por riesgo de olvido
+
+No hay días fijos de repaso. Cada pregunta vista tiene una estabilidad (cuántos días tarda en bajar a 90% la probabilidad de recordarla) que se ajusta con cada respuesta: fallar o adivinar la baja; acertar dudando la sube poco; acertar seguro la sube más, y más aún si ya había pasado tiempo (curva de olvido de FSRS). El modelo de contenido la acorta en los temas que te cuestan. Cada Bloque estándar toma hasta 20% de repasos entre las vistas con más riesgo de fallarlas hoy, así que no se acumula una pila de pendientes. Una pregunta se retira de los repasos tras 3 aciertos seguros seguidos con estabilidad de 3 semanas o más. El progreso guardado con el sistema anterior se lee igual.

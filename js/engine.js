@@ -1,8 +1,17 @@
 // Motor de estudio (portado de la app original, sin IA):
 // rasgos TF-IDF hasheados + regresión logística que predice el riesgo de fallar cada pregunta,
-// exploración ponderada por frecuencia y repasos espaciados de los errores propios.
+// exploración ponderada por frecuencia y repasos por riesgo de olvido (sin días fijos).
+//
+// Repasos: cada pregunta vista tiene una "estabilidad" S (días hasta que la probabilidad de recordarla
+// baja a 90%) que se ajusta con cada respuesta, su seguridad y el tiempo que pasó (curva de olvido de FSRS:
+// R = (1 + t / 9S)^-1). El modelo de contenido acorta o alarga esa estabilidad según lo difícil que te resulte el tema.
+// El Bloque estándar toma como repaso las vistas con más riesgo hoy; no hay una pila de pendientes que crezca.
+// Una pregunta se retira de los repasos tras 3 aciertos seguros seguidos con estabilidad de 3 semanas o más.
 
-export const SPACE = [1, 3, 7];           // días hasta el siguiente repaso según la etapa
+export const RISK_MIN = 0.2;               // desde este riesgo una pregunta vista cuenta como repaso
+const DAY = 864e5;
+export const recall = (days, S) => 1 / (1 + Math.max(0, days) / (9 * S));
+const firstS = (ok, conf) => !ok ? 0.3 : conf === 'g' ? 0.5 : conf === 'd' ? 2.5 : 6;
 export const BASE_SIM = 'ext-2026-07';    // primer simulacro: línea base para el modelo
 
 export const today = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 6e4) / 864e5); };
@@ -72,45 +81,73 @@ export class Engine {
   }
   exploreScore(it, cov) { return (1 + 0.6 * (it.f || 0)) * (1 - Math.min(1, cov(it) * 2.5)) + Math.random() * 0.15; }
 
-  dueRepasos(ST, exclude = new Set()) {
-    const t = today();
-    return Object.entries(ST.study.rep || {}).filter(([id, c]) => !c.mastered && c.due <= t && !exclude.has(id) && this.byId.has(id))
-      .map(([id, c]) => { const it = this.byId.get(id); return { it, v: (c.hot ? 1.5 : 1) * (1 + 0.6 * (it.f || 0)) * Math.min(3, 1 + (t - c.due) / 2) * (0.5 + this.risk(it)) }; })
-      .sort((a, b) => b.v - a.v).map(x => x.it);
+  // Estado de memoria de una pregunta vista. Si aún no tiene, se deduce de lo guardado antes (respuesta y repaso viejo).
+  memOf(ST, id) {
+    const st = ST.study, m = (st.mem || {})[id]; if (m) return m;
+    const r = st.resp[id]; if (!r) return null;
+    const c = (st.rep || {})[id], t = r.ts || Date.now();
+    if (c && c.mastered) return { S: 30, t, k: 3, l: 1, done: true };
+    const S = c && c.stage ? [0.3, 3, 7][Math.min(2, c.stage)] : firstS(r.ok, r.conf);
+    return { S, t, k: r.ok && r.conf === 's' ? 1 : 0, l: r.ok ? 0 : 1 };
   }
+  // Probabilidad de fallarla hoy: olvido según tu historial; el modelo de contenido acorta la estabilidad
+  // de las que predice difíciles para ti y alarga la de las fáciles.
+  pFail(ST, it, now = Date.now()) {
+    const m = this.memOf(ST, it.id); if (!m || m.done) return 0;
+    return 1 - recall((now - m.t) / DAY, m.S * (1.3 - 0.6 * this.risk(it)));
+  }
+  // Vistas del banco (no retiradas) ordenadas por riesgo de fallarlas hoy. Con min, solo las que pasan ese riesgo.
+  repasos(ST, { min = RISK_MIN, exclude = new Set() } = {}) {
+    const now = Date.now(), out = [];
+    for (const id of Object.keys(ST.study.resp)) {
+      const it = this.byId.get(id); if (!it || it.set !== 'pool' || exclude.has(id)) continue;
+      const m = this.memOf(ST, id); if (!m || m.done) continue;
+      const p = this.pFail(ST, it, now); if (p >= min) out.push({ it, p, v: p * (1 + 0.15 * (it.f || 0)) });
+    }
+    return out.sort((a, b) => b.v - a.v);
+  }
+  dueRepasos(ST) { return this.repasos(ST).map(x => x.it); }
   unseenPool(ST) { return this.pool.filter(i => !ST.study.resp[i.id]); }
 
-  // Bloque A: >50% preguntas no vistas elegidas por exploración (temas frecuentes y poco cubiertos),
-  // el resto por riesgo predicho; hasta 15% repasos de errores vencidos.
+  // Bloque estándar: >50% preguntas no vistas elegidas por exploración (temas frecuentes y poco cubiertos),
+  // el resto por riesgo predicho; hasta 20% repasos (las vistas con más riesgo de fallarlas hoy).
+  // Si ya no quedan no vistas, se completa con las vistas de más riesgo aunque estén bajo el umbral.
   selectBlockA(ST, SZ) {
     this.train(ST);
     const off = this.unseenPool(ST).map(i => [i, this.risk(i)]).sort((a, b) => b[1] - a[1]);
-    const reps = this.dueRepasos(ST).map(i => [i, this.risk(i)]);
-    let ng = Math.min(reps.length, Math.round(SZ * 0.15));
+    let reps = this.repasos(ST).map(x => [x.it, x.p]);
+    if (off.length + reps.length < SZ) { const have = new Set(reps.map(x => x[0].id)); reps = [...reps, ...this.repasos(ST, { min: 0, exclude: have }).map(x => [x.it, x.p])]; }
+    let ng = Math.min(reps.length, Math.round(SZ * 0.2));
     if (off.length < SZ - ng) ng = Math.min(reps.length, SZ - off.length);
     const nE = Math.min(off.length, Math.round(SZ * 0.5)), cov = this.coverFn(ST);
     const byE = off.map(x => [x, this.exploreScore(x[0], cov)]).sort((a, b) => b[1] - a[1]);
     const pickE = byE.slice(0, nE).map(x => x[0]), ids = new Set(pickE.map(x => x[0].id));
     const ordered = [...pickE, ...off.filter(x => !ids.has(x[0].id))];
-    const t = today();
     const units = [...ordered.slice(0, Math.max(0, SZ - ng)).map(x => ({ it: x[0], p: x[1], rep: false })), ...reps.slice(0, ng).map(x => ({ it: x[0], p: x[1], rep: true }))]
-      .map(u => { const c = (ST.study.rep || {})[u.it.id]; const due = u.rep && c && c.due <= t ? 0.2 : 0; return [u, u.p + due + Math.random() * 0.3]; })
+      .map(u => [u, u.p + (u.rep ? 0.2 : 0) + Math.random() * 0.3])
       .sort((a, b) => b[1] - a[1]).map(x => x[0]);
     return units.slice(0, SZ);
   }
 
-  // Registra una respuesta del modo estudio y actualiza el repaso espaciado.
-  record(ST, it, ans, conf, mode, p, isRep) {
-    const s = ST.study, ok = ans === it.k, t = today(); const prev = s.resp[it.id];
-    s.resp[it.id] = { a: ans, ok, conf, ts: Date.now(), mode, p: Math.round((p ?? this.risk(it)) * 100) / 100, n: (prev ? prev.n || 1 : 0) + 1 };
-    s.rep = s.rep || {};
+  // Registra una respuesta (bloques y práctica por tema) y actualiza la memoria de esa pregunta.
+  record(ST, it, ans, conf, mode, p) {
+    const s = ST.study, ok = ans === it.k, now = Date.now(); const prev = s.resp[it.id];
+    const m0 = it.set === 'pool' ? this.memOf(ST, it.id) : null;   // antes de pisar la respuesta anterior
+    s.resp[it.id] = { a: ans, ok, conf, ts: now, mode, p: Math.round((p ?? this.risk(it)) * 100) / 100, n: (prev ? prev.n || 1 : 0) + 1 };
     if (it.set !== 'pool') return;
-    const c = s.rep[it.id];
-    if (c && !c.mastered && (isRep || c.due <= t)) {
-      if (ok && conf !== 'g') { c.stage++; if (c.stage >= 3) c.mastered = true; else c.due = t + SPACE[c.stage]; }
-      else { c.stage = 0; c.due = t + SPACE[0]; c.hot = c.hot || conf === 's'; }
-    } else if (!c && (!ok || conf === 'g')) {
-      s.rep[it.id] = { stage: 0, due: t + SPACE[0], hot: conf === 's', since: t };
-    }
+    s.mem = s.mem || {};
+    s.mem[it.id] = Engine.nextMem(m0, ok, conf, now);
+  }
+  // Nueva estabilidad tras responder. Acertar cuando ya costaba recordar (R baja) la sube más; repetir al toque, poco.
+  static nextMem(m0, ok, conf, now = Date.now()) {
+    if (!m0) { const S = firstS(ok, conf); return { S, t: now, k: ok && conf === 's' ? 1 : 0, l: ok ? 0 : 1 }; }
+    const R = recall((now - m0.t) / DAY, m0.S); let S = m0.S, k = m0.k || 0, l = m0.l || 0;
+    if (!ok) { S = Math.max(0.3, Math.min(1, S * 0.3)); k = 0; l++; }
+    else if (conf === 'g') { S = Math.max(0.4, Math.min(1, S * 0.5)); k = 0; }
+    else if (conf === 'd') { S = S * (1.05 + 1.5 * (1 - R)); k = 0; }
+    else { S = S * (1.1 + 5 * (1 - R)); k++; }
+    S = Math.min(365, Math.round(S * 100) / 100);
+    const m = { S, t: now, k, l }; if (k >= 3 && S >= 21) m.done = true;
+    return m;
   }
 }
