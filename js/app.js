@@ -22,6 +22,8 @@ const TIPS = [
   ['Dormir bien después de estudiar ayuda a consolidar lo aprendido.', 'Diekelmann y Born, 2010'],
   ['Corregir cada error justo después de responder evita que se fije la respuesta equivocada.', 'Butler y Roediger, 2008'],
   ['Practicar con tiempo, como en el examen, entrena el ritmo que necesitarás ese día.', 'Simulacros en Médula'],
+  ['Ver la explicación aunque hayas acertado afianza los aciertos dudosos.', 'Butler, Karpicke y Roediger, 2008'],
+  ['Repasar justo cuando estás por olvidar retiene más con menos repasos.', 'Ye et al., 2022 (FSRS)'],
 ];
 const TOUR = [
   ['Ahorra tiempo', 'Estudia solo lo que te falta, no lo que ya dominas.'],
@@ -29,7 +31,7 @@ const TOUR = [
   ['Tu seguridad cuenta', 'Si aciertas adivinando, no cuenta como dominada y esa pregunta vuelve.'],
   ['Lo que más riesgo tienes de fallar', 'El modelo aprende de ti y te trae de vuelta lo que estás por olvidar, justo a tiempo.<p class="small mut" style="margin:10px 0 0">' + (C.AI_GEN ? 'Tus repasos llegan como preguntas nuevas del mismo concepto: nunca la misma pregunta.' : 'Pronto: tus repasos llegarán como preguntas nuevas del mismo concepto, no la misma pregunta.') + '</p>'],
   ['Practica como el día del examen', `${C.CATALOG.simulacros} simulacros de 180 preguntas con tiempo, o bloques en modo examen o modo estudio.`],
-  ['Respaldado por evidencia', '<ul class="tourl"><li>Practicar con preguntas fija más que releer <span class="mut">(Roediger y Karpicke, 2006)</span>.</li><li>Espaciar los repasos retiene más <span class="mut">(Cepeda et al., 2006)</span>.</li><li>Mezclar temas ayuda a distinguirlos <span class="mut">(Rohrer y Taylor, 2007)</span>.</li><li>Un estudio encontró que se aprende mejor acertando cerca de 85% <span class="mut">(Wilson et al., 2019)</span>, pero en tareas de aprendizaje simples. Aquí resuelves casos clínicos con el examen cerca, así que priorizamos tus brechas y apuntamos a 70–75%. Es una decisión de diseño, no un dato de ese estudio.</li></ul>'],
+  ['Respaldado por evidencia', '<ul class="tourl"><li>Practicar con preguntas retiene más que releer <span class="mut">(Roediger y Karpicke, 2006)</span>.</li><li>Repasar espaciado retiene más que repasar todo junto <span class="mut">(Cepeda et al., 2006)</span>.</li><li>Mezclar temas ayuda a elegir la respuesta correcta <span class="mut">(Rohrer y Taylor, 2007)</span>.</li><li>Ver la explicación después de responder corrige errores y afianza los aciertos dudosos; por eso te pedimos tu seguridad <span class="mut">(Butler, Karpicke y Roediger, 2008)</span>.</li><li>El momento de cada repaso se calcula con un modelo de olvido tipo FSRS <span class="mut">(Ye et al., 2022)</span>.</li></ul>'],
 ];
 const TOUR_KEY = 'medula.v1:tour';
 
