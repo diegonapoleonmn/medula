@@ -224,7 +224,7 @@ function prefetchSibs() {
   for (const id of more) asked.set(id, now);
   store.requestGen([], more).then(() => { genAt = 0; setTimeout(refreshGen, 60000); }).catch(() => {});
 }
-const genPill = it => it && it.gen ? '<span class="pill ai" title="Pregunta nueva del mismo concepto que una que ya viste, creada con IA para que nunca repitas una pregunta. Si ves un error, repórtala.">Generada por IA</span>' : '';
+const genPill = it => it && it.gen ? '<span class="pill ai" title="Pregunta nueva del mismo concepto que una que ya viste, creada con IA para que nunca repitas una pregunta. Si ves un error, repórtala.">Generada de tus errores</span>' : '';
 
 /* ---------- tip de estudio y recorrido ---------- */
 function tipCard() {
@@ -363,7 +363,7 @@ function errChips(id) { const e = ST.study.err[id]; return `<div class="conf"><s
 function reportHTML(id) { const r = ST.study.reports[id]; return r ? '<span class="small mut">Reportada ✓ Gracias.</span>' : `<button class="chip" data-act="report" data-arg="${esc(id)}">Reportar error</button>`; }
 function reviewItem(it, ans, conf, head, opts = {}) {
   const ok = ans === it.k;
-  return `<div class="ri" id="ri-${esc(it.id)}"><div class="qn">${head}<span class="pill ${ok ? 'ok' : 'bad'}">${!ans ? 'sin responder' : ok ? (conf === 'g' ? 'bien, adivinada' : 'bien') : 'mal'}</span>${conf ? `<span class="pill">${CONF.find(c => c[0] === conf)[1]}</span>` : ''}${areaPill(it)}${opts.rep ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}${keyPill(it)}</div>
+  return `<div class="ri" id="ri-${esc(it.id)}"><div class="qn">${head}<span class="pill ${ok ? 'ok' : 'bad'}">${!ans ? 'sin responder' : ok ? (conf === 'g' ? 'bien, adivinada' : 'bien') : 'mal'}</span>${conf ? `<span class="pill">${CONF.find(c => c[0] === conf)[1]}</span>` : ''}${areaPill(it)}${opts.rep && !it.gen ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}${keyPill(it)}</div>
     <p class="stem">${esc(it.s)}</p>${revealHTML(it, ans)}${ans && (!ok || conf === 'g') ? errChips(it.id) : ''}<div class="nav">${reportHTML(it.id)}</div></div>`;
 }
 
@@ -415,7 +415,7 @@ function renderA() {
   app.innerHTML = `<div class="wrap narrow">
     <div class="sessbar"><button data-act="exitA">⏸ Salir · continuar después</button><button data-act="finA">🏁 ${sess.study ? 'Terminar' : 'Terminar y corregir'}</button></div>
     ${aConfirm ? `<div class="card" style="border-color:var(--warn);margin-bottom:12px"><strong>¿Terminar el bloque?</strong> <span class="mut">${n - done ? `Te faltan ${n - done} sin responder; no cuentan.` : 'Ya respondiste todas.'}</span><div class="nav"><button class="pri" data-act="finAyes">Sí, terminar</button><button data-act="finAno">Seguir</button></div></div>` : ''}
-    <div class="qn"><button class="flagb ${sess.flags[it.id] ? 'on' : ''}" data-act="flagA">⚑ ${sess.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>${sessName(sess)}${sess.study ? ' · estudio' : ''} · ${sess.i + 1} de ${n}</span><span class="pill">${done} respondidas</span>${sess.reps[sess.i] ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}<span class="sp"></span>${sess.timed ? `<span class="timer" id="tmA">${fmt(sess.left)}</span>` : ''}</div>
+    <div class="qn"><button class="flagb ${sess.flags[it.id] ? 'on' : ''}" data-act="flagA">⚑ ${sess.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>${sessName(sess)}${sess.study ? ' · estudio' : ''} · ${sess.i + 1} de ${n}</span><span class="pill">${done} respondidas</span>${sess.reps[sess.i] && !it.gen ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}<span class="sp"></span>${sess.timed ? `<span class="timer" id="tmA">${fmt(sess.left)}</span>` : ''}</div>
     <p class="stem">${esc(it.s)}</p>${body}</div>`;
 }
 function finishA(nav = true) {
