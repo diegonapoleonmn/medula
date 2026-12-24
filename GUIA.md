@@ -63,3 +63,22 @@ Detalles:
 - **Dar acceso a mano** (por ejemplo a un amigo tester): **Table Editor** → `access` → **Insert row** con su `user_id` (está en Authentication → Users), `exam` = `enam` y `valid_until`.
 - **Preguntas ocultas:** las 253 con "clave por verificar" (251 de la revisión inicial y 2 de la reescritura profunda) están en la base pero ocultas (columna `hidden` en la tabla `items`), así que salen 1467 preguntas activas. Cuando revises una y esté bien, ábrela en **Table Editor** → `items`, cambia `hidden` a `false` y ya aparece en bloques y simulacros. Si prefieres, mándame la lista de las que revisaste y te armo los archivos actualizados (también les quito la etiqueta "clave por verificar"). Si subes una nueva, cambia también el número en `CATALOG` de `js/config.js`.
 - **Abrir todo gratis por un tiempo:** en `app_settings` cambia `require_access` a `false`. Vuelve a `true` para cobrar.
+
+## 7. Preguntas generadas con IA (opcional)
+
+Cuando un usuario con acceso pagado falla o adivina una pregunta, la web pide en segundo plano una **pregunta hermana**: mismo concepto, otro caso, con alternativas, explicación, trampa, tip sucio, tabla y "para recordar". Las nuevas entran en sus siguientes Bloques A (máximo 15% del bloque) con la etiqueta **"Generada por IA"** y su botón de reportar. Si esto no está configurado, la web funciona igual, sin generadas.
+
+1. **Crea la tabla.** Supabase → **SQL Editor** → pega todo `supabase/gen_items.sql` → **Run**. (Ya viene también al final de `schema.sql`.)
+2. **Crea tu cuenta de API de Anthropic** en la consola de Anthropic (platform.claude.com). Es distinta de tu cuenta de claude.ai.
+3. **Recarga saldo.** En la consola → **Billing**, carga un monto pequeño (por ejemplo US$5). Te recomiendo poner un **límite de gasto mensual** en la misma página.
+4. **Crea una API key.** Consola → **API keys** → **Create key**. Cópiala (empieza con `sk-ant-`); solo se muestra una vez.
+5. **Ponla como secreto.** Supabase → **Edge Functions** → **Secrets** → agrega `ANTHROPIC_API_KEY` = tu clave. Opcional: `DAILY_GEN_CAP` = preguntas por usuario por día (por defecto 20). La clave nunca va en `js/config.js` ni en GitHub.
+6. **Sube la función.** **Edge Functions** → **Deploy a new function** → **Via Editor** → nombre exactamente `generar` → pega todo `supabase/functions/generar/index.ts` → **Deploy**. A esta **déjale prendido "Verify JWT"** (solo la usan usuarios con sesión).
+7. **Pruébala.** Con una cuenta con acceso, termina un Bloque A con algunos errores. Uno o dos minutos después vuelve al Inicio: en Supabase → **Table Editor** → `gen_items` deben aparecer las nuevas, y en tu siguiente Bloque A salen con la etiqueta.
+
+Costo aproximado (modelo Claude Haiku 5.5, US$0.10 por millón de tokens de entrada y US$0.50 por millón de salida): unos **US$0.002 por pregunta generada** (~2 000 tokens de entrada y ~3 000 de salida). Con el tope de 20 por usuario al día, cada usuario cuesta como máximo unos US$0.04 diarios.
+
+Detalles:
+- Una pregunta del banco genera como máximo una hermana por usuario, así que no se repiten.
+- Las generadas solo las ve el usuario que las originó. Las que se reportan llegan a la tabla `reports` con un id que empieza con `g-`.
+- Si la API falla (sin saldo, clave mala), la función se detiene y la web sigue sin generadas. Revisa los registros en **Edge Functions** → `generar` → **Logs**.

@@ -50,6 +50,9 @@ class DemoStore {
   deleteDoc(key) { const all = lsGet(this._key(), {}); delete all[key]; lsSet(this._key(), all); }
   async report() { return true; }
   async flush() { return true; }
+  // Preguntas generadas con IA: en demo no hay (las crea la función "generar" de Supabase)
+  async loadGen() { return []; }
+  async requestGen() { return null; }
   onAuthChange() {}
 }
 
@@ -147,6 +150,17 @@ class SupaStore {
     return true;
   }
   async report(itemId, note) { if (!this.user) return; await this.sb.from('reports').insert({ user_id: this.user.id, exam: EXAM, item_id: itemId, note: note || '' }); }
+  // Preguntas generadas con IA (tabla gen_items). Si la tabla o la función no existen, no pasa nada.
+  async loadGen() {
+    if (!this.user) return [];
+    try { const { data, error } = await this.sb.from('gen_items').select('data').eq('exam', EXAM).order('created_at', { ascending: true }).limit(2000); return error || !data ? [] : data.map(r => r.data); }
+    catch (e) { return []; }
+  }
+  async requestGen(ids) {
+    if (!this.user || !ids || !ids.length) return null;
+    try { const { data, error } = await this.sb.functions.invoke('generar', { body: { action: 'generar', ids } }); return error ? null : data; }
+    catch (e) { return null; }
+  }
 }
 
 export const store = SUPABASE_URL ? new SupaStore() : new DemoStore();

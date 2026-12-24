@@ -131,6 +131,24 @@ create index if not exists reports_item_idx on public.reports (exam, item_id);
 
 -- Nota: los visitantes sin cuenta (rol anon) no tienen ninguna política, así que no pueden leer nada.
 
+-- Preguntas generadas con IA (función "generar"; también está sola en gen_items.sql)
+create table if not exists public.gen_items (
+  id text primary key,                 -- "g-..." (el mismo id que usa la web)
+  user_id uuid not null references auth.users (id) on delete cascade,
+  exam text not null,
+  source_id text not null,             -- la pregunta del banco que la originó
+  data jsonb not null,                 -- la pregunta completa, con el mismo formato del banco
+  created_at timestamptz not null default now(),
+  unique (user_id, exam, source_id)
+);
+create index if not exists gen_items_user_day_idx on public.gen_items (user_id, created_at);
+alter table public.gen_items enable row level security;
+drop policy if exists "mis generadas" on public.gen_items;
+create policy "mis generadas" on public.gen_items for select to authenticated using (user_id = auth.uid());
+-- Los usuarios solo leen las suyas; solo la función (service_role) escribe.
+grant select on public.gen_items to authenticated;
+grant all on public.gen_items to service_role;
+
 -- Permisos de tabla. Los proyectos nuevos de Supabase ya no dan acceso automático a los roles
 -- authenticated y service_role: sin estas líneas sale "permission denied for table items".
 -- Las políticas de arriba siguen decidiendo qué filas ve cada usuario; anon no recibe nada.

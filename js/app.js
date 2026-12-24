@@ -22,6 +22,7 @@ const dayOf = ts => { const d = new Date(ts); return Math.floor((d.getTime() - d
 
 /* ---------- estado ---------- */
 let DATA = null, BY = new Map(), SIMS = new Map(), TEMA = new Map(), ENG = null;
+let GEN = [];   // preguntas generadas con IA para este usuario (tabla gen_items)
 let ST = null, sess = null, tick = null, authMsg = '';
 let F = { cells: [], flag: false }, revLimit = 50, keepF = false;   // filtros de revisión (selección múltiple)   // filtros de revisión
 let simConfirm = false, aConfirm = false, sumQuery = '', sumArea = '';
@@ -109,6 +110,7 @@ async function boot() {
       DATA.sims = DATA.sims.filter(sm => !/extra/i.test((sm.role || '') + ' ' + (sm.title || '')));   // solo los 4 simulacros
       for (const sm of DATA.sims) { sm.items = sm.items.filter(id => BY.has(id)); sm.n = sm.items.length; sm.minutes = sm.n; sm.name = simName(sm); } SIMS = new Map(DATA.sims.map(s => [s.id, s])); TEMA = new Map(DATA.temas.map(t => [t.id, t]));
       ENG = new Engine(DATA.items);
+      await loadGen();
     } catch (e) { DATA = null; app.innerHTML = `<div class="wrap"><h2>No se pudieron cargar las preguntas</h2><p class="mut">${esc(e.message)}</p><button data-act="reload">Reintentar</button></div>`; return; }
     if (!DATA.items.length) { const em = store.user.email; DATA = null; app.innerHTML = `<div class="wrap narrow"><h2>Tu cuenta aún no tiene acceso al banco</h2><p class="mut">Entraste como ${esc(em)}. Cuando se active tu acceso, recarga esta página.${C.SUPPORT_CONTACT ? ' Soporte: ' + esc(C.SUPPORT_CONTACT) : ''}</p><div class="nav"><button data-act="reload">Recargar</button><button data-act="logout">Cerrar sesión</button></div></div>`; return; }
   }
@@ -149,6 +151,37 @@ function route() {
   location.hash = 'inicio';
 }
 
+/* ---------- preguntas generadas con IA ---------- */
+const okGen = g => g && g.id && Array.isArray(g.o) && g.o.length === 4 && 'ABCD'.includes(g.k) && g.s;
+async function loadGen() {
+  if (!store.loadGen || !DATA) return;
+  let list = []; try { list = await store.loadGen(); } catch (e) { list = []; }
+  GEN = (list || []).filter(okGen).map(g => Object.assign({}, g, { set: 'gen', gen: true }));
+  for (const g of GEN) if (!BY.has(g.id)) BY.set(g.id, g);
+}
+let genAt = 0;
+function refreshGen() { if (Date.now() - genAt < 60000 || locked()) return; genAt = Date.now(); loadGen().catch(() => {}); }
+// Pide en segundo plano preguntas hermanas de lo que fallaste o adivinaste (no bloquea nada si falla)
+function askGen(rows) {
+  if (locked() || !store.requestGen) return;
+  const ids = [...new Set(rows.filter(r => r.it && !r.it.gen && (!r.ok || r.conf === 'g')).map(r => r.it.id))];
+  if (!ids.length) return;
+  store.requestGen(ids).then(() => { genAt = 0; setTimeout(refreshGen, 90000); }).catch(() => {});
+}
+// Mezcla hasta 15% de generadas (no respondidas aún) en un Bloque A nuevo
+function mixGen(units, size) {
+  if (locked()) return units;
+  const fresh = GEN.filter(g => !ST.study.resp[g.id]);
+  const n = Math.min(fresh.length, Math.floor(size * 0.15));
+  if (!n) return units;
+  const out = units.slice(); let cut = 0;
+  for (let i = out.length - 1; i >= 0 && cut < n && out.length > n; i--) if (!out[i].rep) { out.splice(i, 1); cut++; }
+  const add = fresh.slice(0, Math.max(cut, Math.min(n, size - out.length)));
+  for (const g of add) out.splice(Math.floor(Math.random() * (out.length + 1)), 0, { it: g, p: 0.5, rep: false });
+  return out.slice(0, size);
+}
+const genPill = it => it && it.gen ? '<span class="pill ai" title="Pregunta nueva creada con IA a partir de una que fallaste. Si ves un error, repórtala.">Generada por IA</span>' : '';
+
 /* ---------- inicio ---------- */
 function allAnswers() {   // [{it, ok, conf, ts}] de estudio + simulacros terminados
   const out = [];
@@ -165,6 +198,7 @@ function areaBars(rows) {
 const openA = () => Object.values(ST.sessions).filter(x => x.mode === 'A' && x.open).sort((a, b) => b.start - a.start)[0];
 function doneToday() { const t = today(); let n = 0; for (const x of Object.values(ST.sessions)) if (x.mode === 'A') { if (!x.open && x.end && dayOf(x.end) === t) n += (x.items || []).length; if (x.open && dayOf(x.start) === t) n += Object.keys(x.ans || {}).length; } return n; }
 function home() {
+  refreshGen();
   const st = ST.study, pool = ENG.pool, seen = pool.filter(i => st.resp[i.id]).length;
   const rs = Object.values(st.resp), ok = rs.filter(r => r.ok && r.conf !== 'g').length;
   const reps = ENG.dueRepasos(ST).length, plan = st.plan, goal = plan.blocks * plan.size, dt = doneToday(), oa = openA();
@@ -255,7 +289,7 @@ function errChips(id) { const e = ST.study.err[id]; return `<div class="conf"><s
 function reportHTML(id) { const r = ST.study.reports[id]; return r ? '<span class="small mut">Reportada ✓ Gracias.</span>' : `<button class="chip" data-act="report" data-arg="${esc(id)}">Reportar error</button>`; }
 function reviewItem(it, ans, conf, head, opts = {}) {
   const ok = ans === it.k;
-  return `<div class="ri" id="ri-${esc(it.id)}"><div class="qn">${head}<span class="pill ${ok ? 'ok' : 'bad'}">${!ans ? 'sin responder' : ok ? (conf === 'g' ? 'bien, adivinada' : 'bien') : 'mal'}</span>${conf ? `<span class="pill">${CONF.find(c => c[0] === conf)[1]}</span>` : ''}${areaPill(it)}${opts.rep ? '<span class="pill rep">repaso</span>' : ''}${keyPill(it)}</div>
+  return `<div class="ri" id="ri-${esc(it.id)}"><div class="qn">${head}<span class="pill ${ok ? 'ok' : 'bad'}">${!ans ? 'sin responder' : ok ? (conf === 'g' ? 'bien, adivinada' : 'bien') : 'mal'}</span>${conf ? `<span class="pill">${CONF.find(c => c[0] === conf)[1]}</span>` : ''}${areaPill(it)}${opts.rep ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}${keyPill(it)}</div>
     <p class="stem">${esc(it.s)}</p>${revealHTML(it, ans)}${ans && (!ok || conf === 'g') ? errChips(it.id) : ''}<div class="nav">${reportHTML(it.id)}</div></div>`;
 }
 
@@ -270,7 +304,7 @@ function resumeA(id) {
 function blockA() {
   if (!sess || sess.mode !== 'A') {
     const oa = openA(); if (oa) return resumeA(oa.id);
-    const units = ENG.selectBlockA(ST, ST.study.plan.size);
+    const units = mixGen(ENG.selectBlockA(ST, ST.study.plan.size), ST.study.plan.size);
     if (!units.length && locked()) { app.innerHTML = `<div class="wrap narrow"><h1>Terminaste la muestra gratis</h1><p class="mut">Respondiste las ${DATA.items.length} preguntas de muestra. Con el acceso completo tienes ${C.CATALOG.preguntas} preguntas con explicación, ${C.CATALOG.simulacros} simulacros y ${C.CATALOG.resumenes} resúmenes, y tu progreso sigue donde lo dejaste.</p><div class="nav"><a class="btn pri" href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a><a class="btn" href="#revisar">Revisar mis preguntas</a></div></div>`; return; }
     if (!units.length) { app.innerHTML = `<div class="wrap narrow"><h1>Respondiste todo el banco</h1><p class="mut">No quedan preguntas nuevas ni repasos para hoy. Haz un simulacro o revisa tus preguntas.</p><div class="nav"><a class="btn pri" href="#simulacros">Simulacros</a><a class="btn" href="#revisar">Revisar mis preguntas</a></div></div>`; return; }
     sess = { id: 's' + Date.now(), mode: 'A', start: Date.now(), list: units.map(u => u.it), ps: units.map(u => Math.round(u.p * 100) / 100), reps: units.map(u => u.rep ? 1 : 0), i: 0, ans: {}, conf: {}, flags: {}, strike: {}, left: units.length * 60, tt: {}, done: false };
@@ -291,7 +325,7 @@ function renderA() {
   app.innerHTML = `<div class="wrap narrow">
     <div class="sessbar"><button data-act="exitA">⏸ Salir · continuar después</button><button data-act="finA">🏁 Terminar y corregir</button></div>
     ${aConfirm ? `<div class="card" style="border-color:var(--warn);margin-bottom:12px"><strong>¿Terminar el bloque?</strong> <span class="mut">${n - done ? `Te faltan ${n - done} sin responder; no cuentan.` : 'Ya respondiste todas.'}</span><div class="nav"><button class="pri" data-act="finAyes">Sí, terminar y corregir</button><button data-act="finAno">Seguir</button></div></div>` : ''}
-    <div class="qn"><button class="flagb ${sess.flags[it.id] ? 'on' : ''}" data-act="flagA">⚑ ${sess.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>Bloque A · ${sess.i + 1} de ${n}</span><span class="pill">${done} respondidas</span>${sess.reps[sess.i] ? '<span class="pill rep">repaso</span>' : ''}<span class="sp"></span><span class="timer" id="tmA">${fmt(sess.left)}</span></div>
+    <div class="qn"><button class="flagb ${sess.flags[it.id] ? 'on' : ''}" data-act="flagA">⚑ ${sess.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>Bloque A · ${sess.i + 1} de ${n}</span><span class="pill">${done} respondidas</span>${sess.reps[sess.i] ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}<span class="sp"></span><span class="timer" id="tmA">${fmt(sess.left)}</span></div>
     <p class="stem">${esc(it.s)}</p><div class="opts">${optsHTML(it, ans, 'pickA', sess.strike[it.id])}</div>
     <div class="conf"><span class="small mut">¿Qué tan seguro?</span>${CONF.map(([k, t]) => `<button class="chip ${sess.conf[it.id] === k ? 'on' : ''}" data-act="confA" data-arg="${k}">${t}</button>`).join('')}</div>
     <div class="nav"><button data-act="movA" data-arg="-1" ${sess.i === 0 ? 'disabled' : ''}>← Anterior</button><button class="pri" data-act="movA" data-arg="1" ${sess.i === n - 1 ? 'disabled' : ''}>Siguiente →</button></div>
@@ -303,6 +337,7 @@ function finishA() {
     ENG.record(ST, it, a, conf, 'A', sess.ps[j], !!sess.reps[j]);
     sess.items.push({ id: it.id, a, ok: a === it.k, conf, p: sess.ps[j], f: !!sess.flags[it.id], t: sess.tt[it.id] || 0, rep: sess.reps[j] || 0 }); });
   const doc = packA(); doc.open = false; saveSess(doc); saveStudy();
+  askGen(sess.items.map(r => ({ it: BY.get(r.id), ok: r.ok, conf: r.conf })));
   const id = sess.id; sess = null; location.hash = 'sesion-' + id;
 }
 function reviewA(id) {
@@ -359,7 +394,9 @@ function scoreSim(id) {
 }
 function finishSim(id) {
   clearInterval(tick); const a = ST.attempts[id]; a.status = 'done'; a.finishedAt = Date.now(); a.hold = false; const sc = scoreSim(id); a.score = { c: sc.c, n: sc.n };
-  saveAttempt(id); simConfirm = false; F = QUICK(); keepF = true; location.hash = 'resultado-' + id;
+  saveAttempt(id); simConfirm = false; F = QUICK(); keepF = true;
+  { const s = SIMS.get(id); askGen(s.items.filter(q => a.answers[q]).map(q => ({ it: BY.get(q), ok: a.answers[q] === BY.get(q)?.k, conf: a.conf[q] }))); }
+  location.hash = 'resultado-' + id;
 }
 function simResults(id) {
   const s = SIMS.get(id), a = ST.attempts[id]; if (!s || !a || a.status !== 'done') { location.hash = 'sim-' + id; return; }
@@ -390,7 +427,7 @@ function answerRows() {   // una fila por respuesta: bloques (la última) + simu
 function reviewAll() {
   const rows = answerRows(), shown = rows.filter(r => passF(r.ok, r.conf, r.f));
   const head = r => { const rp = r.rep ? (r.rep.mastered ? '<span class="pill ok">repaso dominado</span>' : `<span class="pill rep">repaso ${r.rep.due <= today() ? 'hoy' : 'en ' + (r.rep.due - today()) + ' d'}</span>`) : '';
-    return `<span>${esc(r.src)}</span><span class="pill ${r.ok ? 'ok' : 'bad'}">${r.ok ? (r.conf === 'g' ? 'bien, adivinada' : 'bien') : 'mal'}</span>${r.conf ? `<span class="pill">${CONF.find(c => c[0] === r.conf)[1]}</span>` : ''}${areaPill(r.it)}${rp}`; };
+    return `<span>${esc(r.src)}</span><span class="pill ${r.ok ? 'ok' : 'bad'}">${r.ok ? (r.conf === 'g' ? 'bien, adivinada' : 'bien') : 'mal'}</span>${r.conf ? `<span class="pill">${CONF.find(c => c[0] === r.conf)[1]}</span>` : ''}${areaPill(r.it)}${genPill(r.it)}${rp}`; };
   app.innerHTML = `<div class="wrap narrow"><p class="small" style="margin:0"><a href="#historial">← Historial</a></p><h1>Mis preguntas</h1>${filterBar()}
     <p class="small mut">${shown.length} de ${rows.length}</p>
     <div>${shown.slice(0, revLimit).map(r => `<div class="ri"><div class="qn">${head(r)}</div><details class="sum"><summary>${esc(r.it.s.slice(0, 110))}${r.it.s.length > 110 ? '…' : ''}</summary><p class="stem" style="font-size:16px">${esc(r.it.s)}</p>${revealHTML(r.it, r.a)}${!r.ok || r.conf === 'g' ? errChips(r.it.id) : ''}<div class="nav">${reportHTML(r.it.id)}</div></details></div>`).join('') || '<p class="mut">Nada que mostrar con este filtro.</p>'}</div>
