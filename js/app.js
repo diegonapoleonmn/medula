@@ -28,6 +28,7 @@ let F = { cells: [], flag: false }, revLimit = 50, keepF = false;   // filtros d
 let simConfirm = false, aConfirm = false, sumQuery = '', sumArea = '';
 let ACC = null, PAYRET = null, payPoll = null;          // acceso pagado y vuelta desde Mercado Pago
 const locked = () => !!(ACC && ACC.required && !ACC.paid);
+const isGuest = () => !!(store.user && store.user.guest);   // probando sin cuenta
 const fday = ts => new Date(ts).toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
 // Mercado Pago vuelve a la web con ?pago=1&payment_id=...&status=...
 { const q = new URLSearchParams(location.search); if (q.has('pago')) { PAYRET = { id: q.get('order_id') || q.get('payment_id') || q.get('collection_id') || '', status: q.get('status') || q.get('collection_status') || '' }; window.history.replaceState(null, '', location.pathname + '#pago'); } }
@@ -63,10 +64,11 @@ function shell() {
   $('#foot').textContent = `${C.BRAND} · Preguntas de práctica basadas en temas del ${C.EXAM_LABEL}. No afiliado a ASPEFAM.${C.SUPPORT_CONTACT ? ' · Soporte: ' + C.SUPPORT_CONTACT : ''}`;
   const b = $('#banner');
   b.innerHTML = (store.mode === 'demo' ? '<div class="demo">Modo demo: las cuentas y el progreso se guardan solo en este navegador.</div>' : '') +
-    (store.user && DATA && locked() ? `<div class="freebar">Versión gratis: ${DATA.items.length} preguntas de muestra. <a href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a></div>` : '') +
+    (isGuest() && DATA ? `<div class="freebar">Estás probando sin cuenta: ${DATA.items.length} preguntas de muestra. Tu avance se guarda en este navegador. <a href="#registro">Crear cuenta</a> · <a href="#login">Entrar</a></div>`
+      : store.user && DATA && locked() ? `<div class="freebar">Versión gratis: ${DATA.items.length} preguntas de muestra. <a href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a></div>` : '') +
     (store.status === 'error' ? '<div class="syncerr">No se pudo guardar en la nube. Se reintenta solo; tu avance queda guardado en este navegador.</div>' : '');
   const h = location.hash.slice(1) || 'inicio';
-  const items = store.user && DATA ? [['inicio', 'Inicio'], ['historial', 'Historial'], ['simulacros', 'Simulacros'], ['resumenes', 'Resúmenes'], ['ajustes', 'Ajustes'], ...(locked() ? [['comprar', 'Desbloquear']] : [])] : [];
+  const items = store.user && DATA ? [['inicio', 'Inicio'], ['historial', 'Historial'], ['simulacros', 'Simulacros'], ['resumenes', 'Resúmenes'], ...(isGuest() ? [['registro', 'Crear cuenta']] : [['ajustes', 'Ajustes']]), ...(locked() ? [['comprar', 'Desbloquear']] : [])] : [];
   $('#menu').innerHTML = items.map(([k, t]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${t}</a>`).join('');
 }
 
@@ -76,8 +78,11 @@ function authView(kind) {
   const email = kind !== 'nueva-clave' ? `<label for="em">Correo</label><input id="em" type="email" autocomplete="email" required>` : '';
   const pw = kind !== 'olvide' ? `<label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="${kind === 'login' ? 'current-password' : 'new-password'}" minlength="6" required>` : '';
   const btn = { login: 'Entrar', registro: 'Crear cuenta', olvide: 'Enviar enlace', 'nueva-clave': 'Guardar contraseña' }[kind];
-  const links = kind === 'login' ? `<p class="small"><a href="#registro">Crear una cuenta</a> · <a href="#olvide">Olvidé mi contraseña</a></p>`
-    : kind === 'nueva-clave' ? '' : `<p class="small"><a href="#login">Ya tengo cuenta</a></p>`;
+  const links = (kind === 'login' ? `<p class="small"><a href="#registro">Crear una cuenta</a> · <a href="#olvide">Olvidé mi contraseña</a></p>`
+    : kind === 'nueva-clave' ? '' : `<p class="small"><a href="#login">Ya tengo cuenta</a></p>`)
+    + (kind === 'login' || kind === 'registro' ? (isGuest()
+      ? `<p class="small mut">Tu avance de la prueba se suma a tu cuenta. <a href="#inicio">Volver a la prueba</a></p>`
+      : `<div class="guestbox"><p class="small mut" style="margin:0">¿Solo quieres ver cómo es? Resuelve las preguntas de muestra sin registrarte.</p><div class="nav" style="margin-top:8px"><button data-act="guest">Probar gratis sin cuenta</button></div></div>`) : '');
   app.innerHTML = `<div class="wrap"><div class="auth card"><h2>${t}</h2>
     <p class="mut small">${kind === 'olvide' ? 'Te enviaremos un enlace a tu correo para crear una contraseña nueva.' : `${esc(C.BRAND)}: banco de preguntas del ${C.EXAM_LABEL} con simulacros y diario de errores.`}${store.mode === 'demo' && kind !== 'olvide' ? ' En modo demo cualquier correo y contraseña sirven.' : ''}</p>
     <form id="authf">${email}${pw}<div class="nav"><button class="pri" type="submit">${btn}</button></div></form>
@@ -87,8 +92,8 @@ function authView(kind) {
     e.preventDefault(); const em = $('#em') ? $('#em').value : '', pwv = $('#pw') ? $('#pw').value : ''; const er = $('#aerr'); er.className = 'err'; er.textContent = '';
     const bt = e.target.querySelector('button'); bt.disabled = true;
     try {
-      if (kind === 'login') { await store.signIn(em, pwv); await boot(); }
-      else if (kind === 'registro') { const r = await store.signUp(em, pwv); if (r.needsConfirm) { er.className = 'okmsg'; er.textContent = 'Listo. Te enviamos un correo para confirmar tu cuenta; ábrelo y luego inicia sesión.'; } else await boot(); }
+      if (kind === 'login') { await store.signIn(em, pwv); resetAll(); await goHome(); }
+      else if (kind === 'registro') { const r = await store.signUp(em, pwv); if (r.needsConfirm) { er.className = 'okmsg'; er.textContent = 'Listo. Te enviamos un correo para confirmar tu cuenta; ábrelo y luego inicia sesión.'; } else { resetAll(); await goHome(); } }
       else if (kind === 'olvide') { await store.resetPassword(em); er.className = 'okmsg'; er.textContent = 'Si el correo tiene cuenta, te llegará un enlace en unos minutos (revisa spam).'; }
       else { await store.updatePassword(pwv); toast('Contraseña actualizada'); location.hash = 'inicio'; await boot(); }
     } catch (x) { er.textContent = x.message || 'Algo falló. Vuelve a intentar.'; }
@@ -97,6 +102,8 @@ function authView(kind) {
 }
 
 /* ---------- arranque ---------- */
+async function goHome() { if (location.hash !== '#inicio') location.hash = 'inicio'; else await boot(); }   // el cambio de hash ya arranca la web
+function resetAll() { leaveRunning('reset'); sess = null; ST = null; DATA = null; ENG = null; GEN = []; ACC = null; }
 async function boot() {
   shell();
   if (!store.user) { if (!/^#(login|registro|olvide)$/.test(location.hash)) location.hash = 'login'; route(); return; }
@@ -115,7 +122,7 @@ async function boot() {
     if (!DATA.items.length) { const em = store.user.email; DATA = null; app.innerHTML = `<div class="wrap narrow"><h2>Tu cuenta aún no tiene acceso al banco</h2><p class="mut">Entraste como ${esc(em)}. Cuando se active tu acceso, recarga esta página.${C.SUPPORT_CONTACT ? ' Soporte: ' + esc(C.SUPPORT_CONTACT) : ''}</p><div class="nav"><button data-act="reload">Recargar</button><button data-act="logout">Cerrar sesión</button></div></div>`; return; }
   }
   if (!ST) { try { ST = fromDocs(await store.loadDocs()); } catch (e) { app.innerHTML = `<div class="wrap"><h2>No se pudo cargar tu progreso</h2><p class="mut">${esc(e.message)}</p><button data-act="reload">Reintentar</button></div>`; return; } }
-  if (/^#(login|registro|olvide|)$/.test(location.hash)) location.hash = PAYRET ? 'pago' : 'inicio';
+  if (isGuest() ? /^#?$/.test(location.hash) : /^#(login|registro|olvide|)$/.test(location.hash)) location.hash = PAYRET ? 'pago' : 'inicio';
   route();
 }
 
@@ -131,6 +138,7 @@ function route() {
   if (store.recovery && h !== 'nueva-clave') { location.hash = 'nueva-clave'; return; }
   if (!store.user) { leaveRunning(h); curView = h; shell(); return authView(['login', 'registro', 'olvide'].includes(h) ? h : 'login'); }
   if (h === 'nueva-clave') { curView = h; shell(); return authView('nueva-clave'); }
+  if (isGuest() && ['login', 'registro', 'olvide'].includes(h)) { leaveRunning(h); curView = h; shell(); return authView(h); }
   if (!DATA || !ST) return boot();
   if (/^(sesion-|resultado-|revisar$)/.test(h) && h !== curView) { if (!keepF) F = ALL(); keepF = false; revLimit = 50; }
   leaveRunning(h); curView = h; shell(); window.scrollTo(0, 0);
@@ -206,7 +214,7 @@ function home() {
   const base = ST.attempts[BASE_SIM];
   const paused = DATA.sims.filter(s => ST.attempts[s.id] && ST.attempts[s.id].status !== 'done' && ST.attempts[s.id].status);
   app.innerHTML = `<div class="wrap">
-    <div class="row" style="align-items:flex-end"><div><p class="mut small" style="margin:0">Hola, ${esc(store.user.email)}</p><h1>Tu preparación</h1></div><span class="sp"></span>
+    <div class="row" style="align-items:flex-end"><div><p class="mut small" style="margin:0">${isGuest() ? 'Modo prueba, sin cuenta' : 'Hola, ' + esc(store.user.email)}</p><h1>Tu preparación</h1></div><span class="sp"></span>
       <div class="card" style="padding:12px 18px"><div class="mut small">${C.EXAM_LABEL}</div><div class="big">${days === null ? '—' : Math.max(0, days)}</div><div class="small mut">${days === null ? 'fecha por confirmar' : days === 1 ? 'día' : 'días'}</div></div></div>
     ${locked() ? `<div class="card" style="margin-top:18px;border-color:var(--acc2)"><strong>Estás en la versión gratis.</strong> <span class="mut">Tienes ${DATA.items.length} preguntas de muestra con explicación. Desbloquea las ${C.CATALOG.preguntas}, los ${C.CATALOG.simulacros} simulacros y los ${C.CATALOG.resumenes} resúmenes ${esc(C.ACCESS_LABEL)}.</span><div class="nav"><a class="btn pri" href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a></div></div>`
     : !base || base.status !== 'done' ? `<div class="card" style="margin-top:18px;border-color:var(--acc2)"><strong>Empieza por el Simulacro 1 (base).</strong> <span class="mut">Así la web aprende qué temas te cuestan.</span><div class="nav"><a class="btn pri" href="#sim-${BASE_SIM}">${base ? 'Continuar' : 'Hacer'} el Simulacro 1</a></div></div>` : ''}
@@ -460,6 +468,7 @@ function history() {
 
 /* ---------- ajustes ---------- */
 function settings() {
+  if (isGuest()) { location.hash = 'registro'; return; }
   const p = ST.study.plan;
   app.innerHTML = `<div class="wrap narrow"><h1>Ajustes</h1>
     <div class="card" style="margin-top:16px"><h3>Tu acceso</h3><p class="mut small">${!ACC || !ACC.required ? 'Acceso completo.' : ACC.paid ? 'Acceso completo hasta el ' + fday(ACC.until) + '.' : 'Versión gratis (muestra).'}</p>${locked() ? `<div class="nav"><a class="btn pri" href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a></div>` : ''}</div>
@@ -483,6 +492,7 @@ function restore(d) {
 /* ---------- acciones ---------- */
 /* ---------- compra con Mercado Pago ---------- */
 function buyView() {
+  if (isGuest()) { app.innerHTML = `<div class="wrap narrow"><h1>Crea tu cuenta para desbloquear</h1><p class="mut">Con tu cuenta pagas una sola vez (${esc(C.PRICE_LABEL)}, acceso ${esc(C.ACCESS_LABEL)}) y tu avance de la prueba se pasa a tu cuenta.</p><div class="nav"><a class="btn pri" href="#registro">Crear cuenta</a><a class="btn" href="#login">Ya tengo cuenta</a></div></div>`; return; }
   if (!locked()) { app.innerHTML = `<div class="wrap narrow"><h1>Ya tienes acceso completo</h1><p class="mut">${ACC && ACC.until ? 'Vale hasta el ' + fday(ACC.until) + '.' : ''}</p><div class="nav"><a class="btn pri" href="#inicio">Ir al inicio</a></div></div>`; return; }
   app.innerHTML = `<div class="wrap narrow"><h1>Desbloquea todo ${esc(C.BRAND)}</h1>
     <div class="card" style="margin-top:14px"><div class="big">${esc(C.PRICE_LABEL)}</div><p class="mut small" style="margin-top:0">Un solo pago, acceso ${esc(C.ACCESS_LABEL)}. Sin suscripción.</p>
@@ -513,6 +523,7 @@ function payView() {
 
 const ACT = {
   reload: () => location.reload(),
+  guest: async () => { store.startGuest(); resetAll(); await goHome(); },
   buy: async (arg, b) => {
     b.disabled = true; const er = $('#buyerr'); if (er) er.textContent = '';
     try {

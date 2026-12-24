@@ -63,7 +63,9 @@ class SupaStore {
     this.sb = mod.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
     this.sb.auth.onAuthStateChange((ev, session) => {
       if (ev === 'PASSWORD_RECOVERY') { this.recovery = true; if (this._cb) this._cb('recovery'); }
+      if (!(session && session.user) && this.guest) return;   // en modo prueba sin cuenta no hay sesión: se queda como visitante
       this.user = session && session.user ? { id: session.user.id, email: session.user.email } : null;
+      if (this.user) this.guest = false;
     });
     const { data } = await this.sb.auth.getSession();
     const s = data && data.session; this.user = s ? { id: s.user.id, email: s.user.email } : null;
@@ -163,4 +165,50 @@ class SupaStore {
   }
 }
 
-export const store = SUPABASE_URL ? new SupaStore() : new DemoStore();
+// ---------- prueba gratis sin cuenta ----------
+// El visitante usa la misma web con un usuario "guest": solo ve la muestra gratis (en Supabase lo asegura la política
+// de anon) y su avance se guarda en este navegador. Al crear cuenta o entrar, ese avance se suma a su cuenta.
+const GUEST_DOCS = 'guestdocs:' + EXAM;
+function mergeDocs(acc, g) {
+  const out = Object.assign({}, acc), changed = {};
+  for (const [k, v] of Object.entries(g || {})) {
+    if (k === 'study' && out.study) {
+      const st = JSON.parse(JSON.stringify(out.study)); let ch = false;
+      for (const f of ['resp', 'rep', 'err', 'reports']) { st[f] = st[f] || {}; for (const [id, x] of Object.entries((v && v[f]) || {})) if (!(id in st[f])) { st[f][id] = x; ch = true; } }
+      if (ch) { out.study = st; changed.study = st; }
+    } else if (!(k in out)) { out[k] = v; changed[k] = v; }
+  }
+  return { out, changed };
+}
+function withGuest(b) {
+  const real = {};
+  for (const k of ['init', 'getAccess', 'loadDocs', 'saveDoc', 'saveDocs', 'deleteDoc', 'flush', 'report', 'loadGen', 'requestGen', 'signIn', 'signUp', 'signOut', 'startCheckout']) real[k] = b[k].bind(b);
+  const G = () => !!(b.user && b.user.guest);
+  b.guest = false;
+  b.startGuest = () => { lsSet('guestmode', 1); b.guest = true; b.user = { id: 'guest', email: '', guest: true }; return b.user; };
+  b.init = async () => { const u = await real.init(); if (!u && lsGet('guestmode', 0)) b.startGuest(); return b.user; };
+  b.getAccess = async () => G() ? { required: true, paid: false, until: null } : real.getAccess();
+  b.loadDocs = async () => {
+    if (G()) return lsGet(GUEST_DOCS, {});
+    const acc = await real.loadDocs(), g = lsGet(GUEST_DOCS, null);
+    if (!g) return acc;
+    const { out, changed } = mergeDocs(acc, g);
+    if (Object.keys(changed).length) real.saveDocs(changed);
+    lsDel(GUEST_DOCS); return out;
+  };
+  b.saveDoc = (key, data) => { if (!G()) return real.saveDoc(key, data); const all = lsGet(GUEST_DOCS, {}); all[key] = data; lsSet(GUEST_DOCS, all); };
+  b.saveDocs = map => { if (!G()) return real.saveDocs(map); const all = lsGet(GUEST_DOCS, {}); Object.assign(all, map); lsSet(GUEST_DOCS, all); };
+  b.deleteDoc = async key => { if (!G()) return real.deleteDoc(key); const all = lsGet(GUEST_DOCS, {}); delete all[key]; lsSet(GUEST_DOCS, all); };
+  b.flush = async () => G() ? true : real.flush();
+  b.report = async (...a) => G() ? true : real.report(...a);
+  b.loadGen = async () => G() ? [] : real.loadGen();
+  b.requestGen = async ids => G() ? null : real.requestGen(ids);
+  b.startCheckout = async () => { if (G()) throw new Error('Crea tu cuenta o inicia sesión para pagar.'); return real.startCheckout(); };
+  const leave = u => { if (u && u.id && !u.guest) { b.guest = false; lsDel('guestmode'); } return u; };
+  b.signIn = async (...a) => leave(await real.signIn(...a));
+  b.signUp = async (...a) => { const r = await real.signUp(...a); leave(r && r.user); return r; };
+  b.signOut = async () => { if (G()) { b.user = null; b.guest = false; lsDel('guestmode'); return; } return real.signOut(); };
+  return b;
+}
+
+export const store = withGuest(SUPABASE_URL ? new SupaStore() : new DemoStore());

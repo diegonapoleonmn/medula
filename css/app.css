@@ -98,3 +98,5 @@ table.tb{border-collapse:collapse;width:100%;font-size:14px}table.tb td,table.tb
 
 .freebar{background:#eef6ff;border-bottom:1px solid #cfe2f7;color:#1b3a5c;padding:8px 16px;font-size:14px;text-align:center}
 .freebar a{font-weight:600}
+
+.guestbox{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}

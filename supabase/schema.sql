@@ -129,7 +129,22 @@ create policy "reportar" on public.reports for insert to authenticated with chec
 create index if not exists items_exam_idx on public.items (exam);
 create index if not exists reports_item_idx on public.reports (exam, item_id);
 
--- Nota: los visitantes sin cuenta (rol anon) no tienen ninguna política, así que no pueden leer nada.
+-- Visitantes sin cuenta (rol anon): solo la muestra gratis (también está sola en prueba_sin_cuenta.sql)
+-- Los visitantes sin cuenta (rol anon) solo pueden leer la muestra gratis: las preguntas con free = true
+-- (las mismas 60 para todos) y los resúmenes con free = true. Nada más del banco, ni progreso, ni pagos.
+grant usage on schema public to anon;
+grant select on public.items, public.temas, public.sims to anon;
+
+drop policy if exists "muestra para visitantes" on public.items;
+create policy "muestra para visitantes" on public.items for select to anon using (free and not hidden);
+
+drop policy if exists "resumenes gratis para visitantes" on public.temas;
+create policy "resumenes gratis para visitantes" on public.temas for select to anon using (free);
+
+-- La lista de simulacros (solo nombres y números de pregunta) se muestra con candado; sus preguntas siguen bloqueadas por la política de items.
+drop policy if exists "lista de simulacros para visitantes" on public.sims;
+create policy "lista de simulacros para visitantes" on public.sims for select to anon using (true);
+
 
 -- Preguntas generadas con IA (función "generar"; también está sola en gen_items.sql)
 create table if not exists public.gen_items (
@@ -151,7 +166,7 @@ grant all on public.gen_items to service_role;
 
 -- Permisos de tabla. Los proyectos nuevos de Supabase ya no dan acceso automático a los roles
 -- authenticated y service_role: sin estas líneas sale "permission denied for table items".
--- Las políticas de arriba siguen decidiendo qué filas ve cada usuario; anon no recibe nada.
+-- Las políticas de arriba siguen decidiendo qué filas ve cada usuario; anon solo lee la muestra gratis.
 grant usage on schema public to authenticated, service_role;
 grant select on public.app_settings, public.items, public.sims, public.temas, public.payments, public.access to authenticated;
 grant select, insert, update, delete on public.user_docs to authenticated;

@@ -82,3 +82,9 @@ Detalles:
 - Una pregunta del banco genera como máximo una hermana por usuario, así que no se repiten.
 - Las generadas solo las ve el usuario que las originó. Las que se reportan llegan a la tabla `reports` con un id que empieza con `g-`.
 - Si la API falla (sin saldo, clave mala), la función se detiene y la web sigue sin generadas. Revisa los registros en **Edge Functions** → `generar` → **Logs**.
+
+## 8. Prueba gratis sin cuenta
+
+En la pantalla de entrada hay un botón **Probar gratis sin cuenta**: el visitante resuelve las preguntas de muestra (las marcadas como gratis, siempre las mismas para todos), ve su corrección y los 9 resúmenes gratis, y su avance se guarda en ese navegador. Si después crea su cuenta o entra, ese avance se suma a su cuenta. Para pagar sí tiene que crear cuenta.
+
+Para activarlo: Supabase → **SQL Editor** → pega todo `supabase/prueba_sin_cuenta.sql` → **Run**. Ese SQL solo deja que alguien sin cuenta lea las preguntas y resúmenes marcados como gratis (y la lista de simulacros con candado); el resto del banco, el progreso y los pagos siguen cerrados. Ya viene también en `schema.sql`.
