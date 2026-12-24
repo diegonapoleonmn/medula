@@ -9,5 +9,5 @@ export const REQUIRE_ACCESS = true;      // solo para el modo demo: true = muest
 export const PRICE_LABEL = 'S/ 39';      // precio que se muestra (el que se cobra se pone en la función de Supabase: PRICE_PEN)
 export const ACCESS_LABEL = 'hasta el próximo ENAM';
 export const CATALOG = { simulacros: 4 };  // lo que trae el acceso completo (no se muestra el número de preguntas del banco)
-export const AI_GEN = false;             // true cuando la función `generar` (preguntas nuevas con IA) ya esté activa: lo menciona la página de compra
+export const AI_GEN = true;              // la función `generar` está activa: el recorrido y la compra prometen que los repasos nunca repiten la pregunta
 export const SUPPORT_CONTACT = '';       // correo o WhatsApp de soporte (opcional)

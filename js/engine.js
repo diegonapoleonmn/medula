@@ -112,18 +112,22 @@ export class Engine {
   // Bloque estándar: >50% preguntas no vistas elegidas por exploración (temas frecuentes y poco cubiertos),
   // el resto por riesgo predicho; hasta 20% repasos (las vistas con más riesgo de fallarlas hoy).
   // Si ya no quedan no vistas, se completa con las vistas de más riesgo aunque estén bajo el umbral.
-  selectBlockA(ST, SZ) {
+  // Con swap (usuarios con IA): cada repaso se sirve como una pregunta hermana aún no vista; si no hay, ese repaso se salta
+  // (nunca se repite la pregunta). Sin swap (versión gratis), el repaso es la misma pregunta.
+  selectBlockA(ST, SZ, { swap = null } = {}) {
     this.train(ST);
     const off = this.unseenPool(ST).map(i => [i, this.risk(i)]).sort((a, b) => b[1] - a[1]);
-    let reps = this.repasos(ST).map(x => [x.it, x.p]);
-    if (off.length + reps.length < SZ) { const have = new Set(reps.map(x => x[0].id)); reps = [...reps, ...this.repasos(ST, { min: 0, exclude: have }).map(x => [x.it, x.p])]; }
+    const asRep = list => { if (!swap) return list.map(x => [x.it, x.p, null]); const out = [];
+      for (const x of list) { const g = swap(x.it); if (g) out.push([g, x.p, x.it.id]); } return out; };
+    let reps = asRep(this.repasos(ST));
+    if (off.length + reps.length < SZ) { const have = new Set(reps.map(x => x[2] || x[0].id)); reps = [...reps, ...asRep(this.repasos(ST, { min: 0, exclude: have }))]; }
     let ng = Math.min(reps.length, Math.round(SZ * 0.2));
     if (off.length < SZ - ng) ng = Math.min(reps.length, SZ - off.length);
     const nE = Math.min(off.length, Math.round(SZ * 0.5)), cov = this.coverFn(ST);
     const byE = off.map(x => [x, this.exploreScore(x[0], cov)]).sort((a, b) => b[1] - a[1]);
     const pickE = byE.slice(0, nE).map(x => x[0]), ids = new Set(pickE.map(x => x[0].id));
     const ordered = [...pickE, ...off.filter(x => !ids.has(x[0].id))];
-    const units = [...ordered.slice(0, Math.max(0, SZ - ng)).map(x => ({ it: x[0], p: x[1], rep: false })), ...reps.slice(0, ng).map(x => ({ it: x[0], p: x[1], rep: true }))]
+    const units = [...ordered.slice(0, Math.max(0, SZ - ng)).map(x => ({ it: x[0], p: x[1], rep: false })), ...reps.slice(0, ng).map(x => ({ it: x[0], p: x[1], rep: true, src: x[2] }))]
       .map(u => [u, u.p + (u.rep ? 0.2 : 0) + Math.random() * 0.3])
       .sort((a, b) => b[1] - a[1]).map(x => x[0]);
     return units.slice(0, SZ);
@@ -137,6 +141,12 @@ export class Engine {
     if (it.set !== 'pool') return;
     s.mem = s.mem || {};
     s.mem[it.id] = Engine.nextMem(m0, ok, conf, now);
+  }
+  // Respuesta a una pregunta hermana: cuenta en la memoria de la pregunta original del banco
+  recordMem(ST, it, ok, conf) {
+    if (!it || it.set !== 'pool') return;
+    const s = ST.study; s.mem = s.mem || {};
+    s.mem[it.id] = Engine.nextMem(this.memOf(ST, it.id), ok, conf, Date.now());
   }
   // Nueva estabilidad tras responder. Acertar cuando ya costaba recordar (R baja) la sube más; repetir al toque, poco.
   static nextMem(m0, ok, conf, now = Date.now()) {

@@ -57,7 +57,7 @@ class DemoStore {
 }
 
 class SupaStore {
-  constructor() { this.mode = 'supabase'; this.user = null; this.sb = null; this.pending = new Map(); this.timer = null; this.recovery = false; this.status = 'ok'; this.onStatus = () => {}; }
+  constructor() { this.mode = 'supabase'; this.genEnabled = true; this.user = null; this.sb = null; this.pending = new Map(); this.timer = null; this.recovery = false; this.status = 'ok'; this.onStatus = () => {}; }
   async init() {
     const mod = await import('https://esm.sh/@supabase/supabase-js@2');
     this.sb = mod.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
@@ -158,9 +158,9 @@ class SupaStore {
     try { const { data, error } = await this.sb.from('gen_items').select('data').eq('exam', EXAM).order('created_at', { ascending: true }).limit(2000); return error || !data ? [] : data.map(r => r.data); }
     catch (e) { return []; }
   }
-  async requestGen(ids) {
-    if (!this.user || !ids || !ids.length) return null;
-    try { const { data, error } = await this.sb.functions.invoke('generar', { body: { action: 'generar', ids } }); return error ? null : data; }
+  async requestGen(ids, more = []) {
+    if (!this.user || !((ids && ids.length) || (more && more.length))) return null;
+    try { const { data, error } = await this.sb.functions.invoke('generar', { body: { action: 'generar', ids: ids || [], more: more || [] } }); return error ? null : data; }
     catch (e) { return null; }
   }
 }
@@ -203,7 +203,7 @@ function withGuest(b) {
   b.flush = async () => G() ? true : real.flush();
   b.report = async (...a) => G() ? true : real.report(...a);
   b.loadGen = async () => G() ? [] : real.loadGen();
-  b.requestGen = async ids => G() ? null : real.requestGen(ids);
+  b.requestGen = async (ids, more) => G() ? null : real.requestGen(ids, more);
   b.startCheckout = async () => { if (G()) throw new Error('Crea tu cuenta o inicia sesión para pagar.'); return real.startCheckout(); };
   const leave = u => { if (u && u.id && !u.guest) { b.guest = false; lsDel('guestmode'); } return u; };
   b.signIn = async (...a) => leave(await real.signIn(...a));

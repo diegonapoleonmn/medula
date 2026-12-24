@@ -29,7 +29,7 @@ const TOUR = [
   ['Ahorra tiempo', 'Estudia solo lo que te falta, no lo que ya dominas.'],
   ['Preguntas como el ENAM', 'Basadas en exámenes reales, con la explicación de cada alternativa y, cuando ayuda, la trampa y un tip para recordar.'],
   ['Tu seguridad cuenta', 'Si aciertas adivinando, no cuenta como dominada y esa pregunta vuelve.'],
-  ['Lo que más riesgo tienes de fallar', 'El modelo aprende de ti y te trae de vuelta lo que estás por olvidar, justo a tiempo.<p class="small mut" style="margin:10px 0 0">' + (C.AI_GEN ? 'Tus repasos llegan como preguntas nuevas del mismo concepto: nunca la misma pregunta.' : 'Pronto: tus repasos llegarán como preguntas nuevas del mismo concepto, no la misma pregunta.') + '</p>'],
+  ['Lo que más riesgo tienes de fallar', 'El modelo aprende de ti y te trae de vuelta lo que estás por olvidar, justo a tiempo.<p class="small mut" style="margin:10px 0 0">' + (C.AI_GEN ? 'Con el acceso completo nunca repites una pregunta: cada repaso llega como una pregunta nueva del mismo concepto, creada con IA para ti.' : 'Pronto: tus repasos llegarán como preguntas nuevas del mismo concepto, no la misma pregunta.') + '</p>'],
   ['Practica como el día del examen', `${C.CATALOG.simulacros} simulacros de 180 preguntas con tiempo, o bloques en modo examen o modo estudio.`],
   ['Respaldado por evidencia', '<ul class="tourl"><li>Practicar con preguntas retiene más que releer <span class="mut">(Roediger y Karpicke, 2006)</span>.</li><li>Repasar espaciado retiene más que repasar todo junto <span class="mut">(Cepeda et al., 2006)</span>.</li><li>Mezclar temas ayuda a elegir la respuesta correcta <span class="mut">(Rohrer y Taylor, 2007)</span>.</li><li>Ver la explicación después de responder corrige errores y afianza los aciertos dudosos; por eso te pedimos tu seguridad <span class="mut">(Butler, Karpicke y Roediger, 2008)</span>.</li><li>El momento de cada repaso se calcula con un modelo de olvido tipo FSRS <span class="mut">(Ye et al., 2022)</span>.</li></ul>'],
 ];
@@ -191,36 +191,40 @@ function route() {
   location.hash = 'inicio';
 }
 
-/* ---------- preguntas generadas con IA ---------- */
+/* ---------- preguntas generadas con IA: los repasos nunca repiten la pregunta ---------- */
+// Con IA (cuenta pagada en Supabase), cada repaso de una pregunta del banco llega como una pregunta hermana
+// (mismo concepto, otro caso) que la persona aún no vio. Si no hay una lista, ese repaso se salta y se pide en
+// segundo plano para el próximo bloque. Las hermanas se piden por adelantado cuando un repaso se acerca.
 const okGen = g => g && g.id && Array.isArray(g.o) && g.o.length === 4 && 'ABCD'.includes(g.k) && g.s;
+let SIB = new Map();   // id de la pregunta del banco → sus hermanas
 async function loadGen() {
   if (!store.loadGen || !DATA) return;
   let list = []; try { list = await store.loadGen(); } catch (e) { list = []; }
   GEN = (list || []).filter(okGen).map(g => Object.assign({}, g, { set: 'gen', gen: true }));
-  for (const g of GEN) if (!BY.has(g.id)) BY.set(g.id, g);
+  SIB = new Map();
+  for (const g of GEN) { if (!BY.has(g.id)) BY.set(g.id, g); if (g.src) { if (!SIB.has(g.src)) SIB.set(g.src, []); SIB.get(g.src).push(g); } }
 }
+const aiOn = () => !!(store.genEnabled && !locked() && !isGuest());
+const freshSib = (srcId, used) => (SIB.get(srcId) || []).find(g => !ST.study.resp[g.id] && !(used && used.has(g.id))) || null;
 let genAt = 0;
-function refreshGen() { if (Date.now() - genAt < 60000 || locked()) return; genAt = Date.now(); loadGen().catch(() => {}); }
-// Pide en segundo plano preguntas hermanas de lo que fallaste o adivinaste (no bloquea nada si falla)
-function askGen(rows) {
-  if (locked() || !store.requestGen) return;
-  const ids = [...new Set(rows.filter(r => r.it && !r.it.gen && (!r.ok || r.conf === 'g')).map(r => r.it.id))];
-  if (!ids.length) return;
-  store.requestGen(ids).then(() => { genAt = 0; setTimeout(refreshGen, 90000); }).catch(() => {});
+function refreshGen() { if (!aiOn() || Date.now() - genAt < 60000) return; genAt = Date.now(); loadGen().then(prefetchSibs).catch(() => {}); }
+const asked = new Map();   // id → cuándo se pidió su próxima hermana (evita pedirla dos veces seguidas)
+// Pide hermanas de las vistas que pronto serán repaso y no tienen una nueva lista
+function prefetchSibs() {
+  if (!aiOn() || !store.requestGen || !ENG) return;
+  const soon = Date.now() + 1.5 * 864e5, now = Date.now(), need = [];
+  for (const id of Object.keys(ST.study.resp)) {
+    const it = BY.get(id); if (!it || it.set !== 'pool' || freshSib(id)) continue;
+    const m = ENG.memOf(ST, id); if (!m || m.done) continue;
+    if (now - (asked.get(id) || 0) < 15 * 60e3) continue;
+    const p = ENG.pFail(ST, it, soon); if (p >= RISK_MIN) need.push([id, p]);
+  }
+  const more = need.sort((a, b) => b[1] - a[1]).slice(0, 10).map(x => x[0]);
+  if (!more.length) return;
+  for (const id of more) asked.set(id, now);
+  store.requestGen([], more).then(() => { genAt = 0; setTimeout(refreshGen, 60000); }).catch(() => {});
 }
-// Mezcla hasta 15% de generadas (no respondidas aún) en un Bloque estándar nuevo
-function mixGen(units, size) {
-  if (locked()) return units;
-  const fresh = GEN.filter(g => !ST.study.resp[g.id]);
-  const n = Math.min(fresh.length, Math.floor(size * 0.15));
-  if (!n) return units;
-  const out = units.slice(); let cut = 0;
-  for (let i = out.length - 1; i >= 0 && cut < n && out.length > n; i--) if (!out[i].rep) { out.splice(i, 1); cut++; }
-  const add = fresh.slice(0, Math.max(cut, Math.min(n, size - out.length)));
-  for (const g of add) out.splice(Math.floor(Math.random() * (out.length + 1)), 0, { it: g, p: 0.5, rep: false });
-  return out.slice(0, size);
-}
-const genPill = it => it && it.gen ? '<span class="pill ai" title="Pregunta nueva creada con IA a partir de una que fallaste. Si ves un error, repórtala.">Generada por IA</span>' : '';
+const genPill = it => it && it.gen ? '<span class="pill ai" title="Pregunta nueva del mismo concepto que una que ya viste, creada con IA para que nunca repitas una pregunta. Si ves un error, repórtala.">Generada por IA</span>' : '';
 
 /* ---------- tip de estudio y recorrido ---------- */
 function tipCard() {
@@ -364,11 +368,12 @@ function reviewItem(it, ans, conf, head, opts = {}) {
 
 /* ---------- Bloque estándar (modo examen o modo estudio) ---------- */
 const sessName = (x, long) => x.custom ? 'Práctica por tema' + (long && x.title ? ': ' + x.title : '') : 'Bloque estándar';
-function packA() { const x = sess; return { id: x.id, mode: 'A', custom: !!x.custom, title: x.title || '', study: !!x.study, timed: !!x.timed, rev: x.rev || {}, start: x.start, open: !x.done, ids: x.list.map(i => i.id), ps: x.ps, reps: x.reps, i: x.i, ans: x.ans, conf: x.conf, flags: x.flags, strike: x.strike, left: x.left, tt: x.tt, items: x.items || [], end: x.end || null }; }
+function packA() { const x = sess; return { id: x.id, mode: 'A', custom: !!x.custom, title: x.title || '', study: !!x.study, timed: !!x.timed, rev: x.rev || {}, start: x.start, open: !x.done, ids: x.list.map(i => i.id), ps: x.ps, reps: x.reps, srcs: x.srcs || [], i: x.i, ans: x.ans, conf: x.conf, flags: x.flags, strike: x.strike, left: x.left, tt: x.tt, items: x.items || [], end: x.end || null }; }
 function sessFrom(x) {
-  const list = x.ids.map(k => BY.get(k)).filter(Boolean);
+  const keep = x.ids.map((k, j) => BY.has(k) ? j : -1).filter(j => j >= 0), pick = a => keep.map(j => (a || [])[j]);
+  const list = keep.map(j => BY.get(x.ids[j]));
   if (!list.length) return null;
-  return { id: x.id, mode: 'A', custom: !!x.custom, title: x.title || '', study: !!x.study, timed: !x.study && x.timed !== false, rev: x.rev || {}, start: x.start, list, ps: x.ps || [], reps: x.reps || [], i: Math.min(x.i || 0, list.length - 1), ans: x.ans || {}, conf: x.conf || {}, flags: x.flags || {}, strike: x.strike || {}, left: Math.max(60, x.left || 0), tt: x.tt || {}, done: false };
+  return { id: x.id, mode: 'A', custom: !!x.custom, title: x.title || '', study: !!x.study, timed: !x.study && x.timed !== false, rev: x.rev || {}, start: x.start, list, ps: pick(x.ps), reps: pick(x.reps), srcs: pick(x.srcs), i: Math.min(x.i || 0, list.length - 1), ans: x.ans || {}, conf: x.conf || {}, flags: x.flags || {}, strike: x.strike || {}, left: Math.max(60, x.left || 0), tt: x.tt || {}, done: false };
 }
 function resumeA(id) {
   const x = ST.sessions[id]; if (!x || !x.open) { location.hash = 'inicio'; return; }
@@ -378,11 +383,11 @@ function resumeA(id) {
 function blockA() {
   if (!sess || sess.mode !== 'A') {
     const oa = openA(); if (oa) return resumeA(oa.id);
-    const units = mixGen(ENG.selectBlockA(ST, ST.study.plan.size), ST.study.plan.size);
+    const units = ENG.selectBlockA(ST, ST.study.plan.size, { swap: aiOn() ? it => freshSib(it.id) : null });
     if (locked() && !ENG.unseenPool(ST).length && !sampleRev) { app.innerHTML = `<div class="wrap narrow"><h1>Terminaste la muestra gratis</h1><p class="mut">Respondiste todas las preguntas de muestra. Con el acceso completo tienes todas las preguntas del banco y los ${C.CATALOG.simulacros} simulacros basados en ENAM reales, ${esc(C.ACCESS_LABEL)}, y tu progreso sigue donde lo dejaste.</p><div class="nav"><a class="btn pri" href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a>${units.length ? '<button data-act="sampleRev">Repasar la muestra</button>' : ''}<a class="btn" href="#revisar">Revisar mis preguntas</a></div></div>`; return; }
     if (!units.length) { app.innerHTML = `<div class="wrap narrow"><h1>Respondiste todo el banco</h1><p class="mut">No quedan preguntas nuevas ni repasos para hoy. Haz un simulacro o revisa tus preguntas.</p><div class="nav"><a class="btn pri" href="#simulacros">Simulacros</a><a class="btn" href="#revisar">Revisar mis preguntas</a></div></div>`; return; }
     const pl = ST.study.plan, study = pl.mode === 'estudio', timed = !study && pl.timed !== false;
-    sess = { id: 's' + Date.now(), mode: 'A', study, timed, rev: {}, start: Date.now(), list: units.map(u => u.it), ps: units.map(u => Math.round(u.p * 100) / 100), reps: units.map(u => u.rep ? 1 : 0), i: 0, ans: {}, conf: {}, flags: {}, strike: {}, left: units.length * 60, tt: {}, done: false };
+    sess = { id: 's' + Date.now(), mode: 'A', study, timed, rev: {}, start: Date.now(), list: units.map(u => u.it), ps: units.map(u => Math.round(u.p * 100) / 100), reps: units.map(u => u.rep ? 1 : 0), srcs: units.map(u => u.src || null), i: 0, ans: {}, conf: {}, flags: {}, strike: {}, left: units.length * 60, tt: {}, done: false };
     saveSess(packA());
   }
   renderA();
@@ -415,10 +420,12 @@ function renderA() {
 function finishA(nav = true) {
   clearInterval(tick); trackTime(); sess.done = true; sess.end = Date.now(); sess.items = [];
   sess.list.forEach((it, j) => { const a = sess.ans[it.id]; if (!a) return; const conf = sess.conf[it.id] || 'd';
+    const src = (sess.srcs || [])[j] || null;
     ENG.record(ST, it, a, conf, 'A', sess.ps[j], !!sess.reps[j]);
-    sess.items.push({ id: it.id, a, ok: a === it.k, conf, p: sess.ps[j], f: !!sess.flags[it.id], t: sess.tt[it.id] || 0, rep: sess.reps[j] || 0 }); });
+    if (src) ENG.recordMem(ST, BY.get(src), a === it.k, conf);   // la hermana cuenta como repaso de su pregunta original
+    sess.items.push({ id: it.id, a, ok: a === it.k, conf, p: sess.ps[j], f: !!sess.flags[it.id], t: sess.tt[it.id] || 0, rep: sess.reps[j] || 0, src }); });
   const doc = packA(); doc.open = false; saveSess(doc); saveStudy();
-  askGen(sess.items.map(r => ({ it: BY.get(r.id), ok: r.ok, conf: r.conf })));
+  prefetchSibs();
   const id = sess.id; sess = null; if (nav) location.hash = 'sesion-' + id;
 }
 function reviewA(id) {
@@ -452,7 +459,9 @@ function flaggedIds() {   // marcadas en bloques (la marca más reciente manda)
 }
 function pStatus() {
   const fl = flaggedIds(), R = ST.study.resp;
-  return it => { const r = R[it.id]; return { new: !r, bad: !!r && !r.ok, flag: fl.has(it.id), unsure: !!r && (r.conf === 'd' || r.conf === 'g') }; };
+  // la respuesta más reciente del concepto: la pregunta del banco o cualquiera de sus hermanas
+  const last = id => { let r = R[id]; for (const g of SIB.get(id) || []) { const q = R[g.id]; if (q && (!r || (q.ts || 0) > (r.ts || 0))) r = q; } return r; };
+  return it => { const r = last(it.id); return { new: !r, bad: !!r && !r.ok, flag: fl.has(it.id), unsure: !!r && (r.conf === 'd' || r.conf === 'g') }; };
 }
 const pPass = s => P.st.includes('all') || P.st.some(k => s[k]);
 // Áreas → temas. Cada fila: key, t (título), total (en el banco completo), have (a tu alcance), ids (a tu alcance y con el filtro)
@@ -533,10 +542,20 @@ function startPractice() {
   const { groups } = pGroups(), ids = pSelIds(groups);
   const take = Math.min(Math.max(1, Math.min(PMAX, P.n || 1)), ids.length); if (!take) { practice(); return; }
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-  const list = ids.slice(0, take).map(id => BY.get(id)).filter(Boolean);
+  // Con IA, lo ya visto llega como pregunta hermana nueva (nunca la misma); si aún no hay una, se pide y se salta
+  const list = [], srcs = [], used = new Set(), need = [], ai = aiOn();
+  for (const id of ids) {
+    if (list.length >= take) break;
+    const it = BY.get(id); if (!it) continue;
+    if (!ai || !ST.study.resp[id]) { list.push(it); srcs.push(null); continue; }
+    const g = freshSib(id, used); if (g) { used.add(g.id); list.push(g); srcs.push(id); } else need.push(id);
+  }
+  if (need.length && store.requestGen) { const now = Date.now(); const more = need.filter(id => now - (asked.get(id) || 0) > 15 * 60e3).slice(0, 10); more.forEach(id => asked.set(id, now)); if (more.length) store.requestGen([], more).then(() => { genAt = 0; setTimeout(refreshGen, 60000); }).catch(() => {}); }
+  if (!list.length) { practice(); toast('Estamos creando preguntas nuevas de lo que elegiste para que no repitas ninguna. Vuelve a intentarlo en unos minutos.'); return; }
+  if (list.length < take && need.length) toast(`Tu práctica tiene ${list.length}: las demás se están creando como preguntas nuevas para que no repitas ninguna.`);
   const old = openP(); if (old) { const keep = sess; sess = sessFrom(old); if (sess && Object.keys(sess.ans).length) finishA(false); else if (old) { old.open = false; saveSess(old); } sess = keep; }
   const study = P.mode === 'estudio', timed = !study && P.timed;
-  sess = { id: 's' + Date.now(), mode: 'A', custom: true, title: pTitle(groups), study, timed, rev: {}, start: Date.now(), list, ps: list.map(it => Math.round(ENG.risk(it) * 100) / 100), reps: list.map(() => 0), i: 0, ans: {}, conf: {}, flags: {}, strike: {}, left: list.length * 60, tt: {}, done: false };
+  sess = { id: 's' + Date.now(), mode: 'A', custom: true, title: pTitle(groups), study, timed, rev: {}, start: Date.now(), list, ps: list.map(it => Math.round(ENG.risk(it) * 100) / 100), reps: srcs.map(x => x ? 1 : 0), srcs, i: 0, ans: {}, conf: {}, flags: {}, strike: {}, left: list.length * 60, tt: {}, done: false };
   saveSess(packA());
   if (location.hash === '#bloque-a') blockA(); else location.hash = 'bloque-a';
 }
@@ -582,7 +601,6 @@ function scoreSim(id) {
 function finishSim(id) {
   clearInterval(tick); const a = ST.attempts[id]; a.status = 'done'; a.finishedAt = Date.now(); a.hold = false; const sc = scoreSim(id); a.score = { c: sc.c, n: sc.n };
   saveAttempt(id); simConfirm = false; F = QUICK(); keepF = true;
-  { const s = SIMS.get(id); askGen(s.items.filter(q => a.answers[q]).map(q => ({ it: BY.get(q), ok: a.answers[q] === BY.get(q)?.k, conf: a.conf[q] }))); }
   location.hash = 'resultado-' + id;
 }
 function simResults(id) {
@@ -666,7 +684,7 @@ function buyView() {
   if (!locked()) { app.innerHTML = `<div class="wrap narrow"><h1>Ya tienes acceso completo</h1><p class="mut">${ACC && ACC.until ? 'Vale hasta el ' + fday(ACC.until) + '.' : ''}</p><div class="nav"><a class="btn pri" href="#inicio">Ir al inicio</a></div></div>`; return; }
   app.innerHTML = `<div class="wrap narrow"><h1>Desbloquea todo ${esc(C.BRAND)}</h1>
     <div class="card" style="margin-top:14px"><div class="big">${esc(C.PRICE_LABEL)}</div><p class="mut small" style="margin-top:0">Un solo pago, acceso ${esc(C.ACCESS_LABEL)}. Sin suscripción.</p>
-      <ul><li><b>Todas las preguntas del banco</b>, con explicación de cada alternativa</li><li><b>Los ${C.CATALOG.simulacros} simulacros</b> basados en ENAM reales, con tiempo y nota</li><li>Bloque estándar que elige tus preguntas según lo que más se pregunta y lo que más te cuesta, en modo examen o estudio</li><li>Práctica por tema con filtros, y repasos de lo que estás por olvidar</li>${C.AI_GEN ? '<li>El banco crece con preguntas nuevas hechas para ti a partir de tus errores</li>' : ''}</ul>
+      <ul><li><b>Todas las preguntas del banco</b>, con explicación de cada alternativa</li><li><b>Los ${C.CATALOG.simulacros} simulacros</b> basados en ENAM reales, con tiempo y nota</li><li>Bloque estándar que elige tus preguntas según lo que más se pregunta y lo que más te cuesta, en modo examen o estudio</li><li>Práctica por tema con filtros, y repasos de lo que estás por olvidar</li>${C.AI_GEN ? '<li><b>Nunca repites una pregunta:</b> cada repaso llega como una pregunta nueva del mismo concepto, creada con IA para ti</li>' : ''}</ul>
       <div class="nav"><button class="pri" data-act="buy">${store.mode === 'demo' ? 'Simular pago (demo)' : 'Pagar con Mercado Pago'}</button><a class="btn" href="#inicio">Ahora no</a></div>
       <p class="err" id="buyerr"></p>
       <p class="small mut">${store.mode === 'demo' ? 'Modo demo: no se cobra nada; el botón solo desbloquea este navegador para probar.' : 'Pagas en la página segura de Mercado Pago. Apenas se apruebe el pago, tu cuenta se desbloquea sola y conservas tu progreso.'}</p></div></div>`;
@@ -797,6 +815,6 @@ store.onStatus = () => shell();
 store.onAuthChange(ev => { if (ev === 'recovery') { location.hash = 'nueva-clave'; route(); } });
 
 // Para pruebas automáticas
-window.__clave = { get ST() { return ST; }, get sess() { return sess; }, get DATA() { return DATA; }, pAvail: () => pSelIds(pGroups().groups).length, pCounts: () => pGroups().cnt, ACT, backup, restore, route, finishSim, finishA };
+window.__clave = { get ST() { return ST; }, get sess() { return sess; }, get DATA() { return DATA; }, pAvail: () => pSelIds(pGroups().groups).length, loadGen: () => loadGen(), prefetch: () => prefetchSibs(), get SIB() { return SIB; }, pCounts: () => pGroups().cnt, ACT, backup, restore, route, finishSim, finishA };
 
 store.init().then(boot).catch(e => { app.innerHTML = `<div class="wrap"><h2>No se pudo iniciar</h2><p class="mut">${esc(e.message)}</p><button data-act="reload">Reintentar</button></div>`; });

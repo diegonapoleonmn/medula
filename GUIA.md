@@ -64,26 +64,33 @@ Detalles:
 - **Preguntas ocultas:** las 253 con "clave por verificar" (251 de la revisión inicial y 2 de la reescritura profunda) están en la base pero ocultas (columna `hidden` en la tabla `items`), así que salen 1467 preguntas activas. Cuando revises una y esté bien, ábrela en **Table Editor** → `items`, cambia `hidden` a `false` y ya aparece en bloques y simulacros. Si prefieres, mándame la lista de las que revisaste y te armo los archivos actualizados (también les quito la etiqueta "clave por verificar"). Si subes una nueva, cambia también el número en `CATALOG` de `js/config.js`.
 - **Abrir todo gratis por un tiempo:** en `app_settings` cambia `require_access` a `false`. Vuelve a `true` para cobrar.
 
-## 7. Preguntas generadas con IA (opcional)
+## 7. Preguntas generadas con IA: los repasos nunca repiten la pregunta
 
-Cuando un usuario con acceso pagado falla o adivina una pregunta, la web pide en segundo plano una **pregunta hermana**: mismo concepto, otro caso, con alternativas, explicación, trampa, tip sucio, tabla y "para recordar". Las nuevas entran en sus siguientes Bloques estándar (máximo 15% del bloque) con la etiqueta **"Generada por IA"** y su botón de reportar. Si esto no está configurado, la web funciona igual, sin generadas.
+Con acceso pagado, **una persona nunca ve dos veces la misma pregunta del banco**. Cuando el modelo de olvido decide que toca repasar algo que ya vio, el repaso llega como una **pregunta hermana**: mismo concepto, otro paciente y otro caso, con alternativas, explicación, trampa, tip y "para recordar" cuando ayudan, creada con Claude solo para esa persona. Su respuesta cuenta en la memoria de la pregunta original. Si falla o adivina la hermana, el concepto vuelve más pronto y llega otra hermana nueva; la cadena sigue mientras el modelo pida repasos (y se corta cuando lo domina).
+
+- Las hermanas se piden **por adelantado**: al terminar un bloque y al abrir el Inicio, la web pide hermanas de lo que será repaso en el próximo día y medio, así casi siempre hay una lista.
+- **Si no hay hermana lista** (aún se está creando, sin saldo, error o tope diario), ese repaso **se salta** y entra en un bloque siguiente. Nunca se repite la original.
+- **Practicar por tema** sigue la misma regla: lo ya visto llega como hermana nueva; si todavía no hay, se pide y la práctica sale con las que haya (avisa).
+- **Versión gratis y modo prueba:** no tienen IA, así que el repaso es la misma pregunta (la muestra es pequeña). El recorrido y la página de compra lo prometen "con el acceso completo".
+- Los simulacros son exámenes fijos: si alguien rehace uno, ve las mismas preguntas.
+- En la tabla no cambia nada: la primera hermana se guarda con `source_id` = id de la pregunta y las siguientes como `id~1`, `id~2`… (tope de seguridad de 50 por pregunta).
 
 1. **Crea la tabla.** Supabase → **SQL Editor** → pega todo `supabase/gen_items.sql` → **Run**. (Ya viene también al final de `schema.sql`.)
 2. **Crea tu cuenta de API de Anthropic** en la consola de Anthropic (platform.claude.com). Es distinta de tu cuenta de claude.ai.
 3. **Recarga saldo.** En la consola → **Billing**, carga un monto pequeño (por ejemplo US$5). Te recomiendo poner un **límite de gasto mensual** en la misma página.
 4. **Crea una API key.** Consola → **API keys** → **Create key**. Cópiala (empieza con `sk-ant-`); solo se muestra una vez.
-5. **Ponla como secreto.** Supabase → **Edge Functions** → **Secrets** → agrega `ANTHROPIC_API_KEY` = tu clave. Opcional: `DAILY_GEN_CAP` = preguntas por usuario por día (por defecto 20). La clave nunca va en `js/config.js` ni en GitHub.
+5. **Ponla como secreto.** Supabase → **Edge Functions** → **Secrets** → agrega `ANTHROPIC_API_KEY` = tu clave. Opcional: `DAILY_GEN_CAP` = preguntas por usuario por día (por defecto 100). La clave nunca va en `js/config.js` ni en GitHub.
 6. **Sube la función.** **Edge Functions** → **Deploy a new function** → **Via Editor** → nombre exactamente `generar` → pega todo `supabase/functions/generar/index.ts` → **Deploy**. A esta **déjale prendido "Verify JWT"** (solo la usan usuarios con sesión).
-7. **Pruébala.** Con una cuenta con acceso, termina un Bloque estándar con algunos errores. Uno o dos minutos después vuelve al Inicio: en Supabase → **Table Editor** → `gen_items` deben aparecer las nuevas, y en tu siguiente Bloque A salen con la etiqueta.
+7. **Pruébala.** Con una cuenta con acceso, termina un Bloque estándar con algunos errores. Uno o dos minutos después vuelve al Inicio: en Supabase → **Table Editor** → `gen_items` deben aparecer las nuevas, y cuando esas preguntas vuelvan como repaso, llegan como preguntas nuevas con la etiqueta "Generada por IA".
 
-Costo aproximado (modelo Claude Haiku 5.5, US$0.10 por millón de tokens de entrada y US$0.50 por millón de salida): unos **US$0.002 por pregunta generada** (~2 000 tokens de entrada y ~3 000 de salida). Con el tope de 20 por usuario al día, cada usuario cuesta como máximo unos US$0.04 diarios.
+**Cada vez que cambie `supabase/functions/generar/index.ts` hay que volver a pegarlo** en **Edge Functions** → `generar` → **Code** → **Deploy** (la web no la actualiza sola).
+
+Costo aproximado (modelo Claude Haiku 5.5, US$0.10 por millón de tokens de entrada y US$0.50 por millón de salida): unos **US$0.002 por pregunta generada** (~2 000 tokens de entrada y ~3 000 de salida). Con US$5 salen unas 2 500 preguntas. El tope por usuario al día es 100 (`DAILY_GEN_CAP`), unos US$0.20 diarios como máximo; si alguien lo alcanza, sus repasos restantes de ese día se saltan sin que lo note.
 
 Detalles:
-- Una pregunta del banco genera como máximo una hermana por usuario, así que no se repiten.
 - Las generadas solo las ve el usuario que las originó. Las que se reportan llegan a la tabla `reports` con un id que empieza con `g-`.
-- Si la API falla (sin saldo, clave mala), la función se detiene y la web sigue sin generadas. Revisa los registros en **Edge Functions** → `generar` → **Logs**.
-
-**Pendiente al activar la IA (importante, ya se promete en el recorrido):** los repasos deben llegar como **pregunta hermana** generada (mismo concepto, otro caso) en lugar de repetir la pregunta ya vista. Hoy el Bloque estándar repite la misma pregunta como repaso. Antes de poner `AI_GEN = true` en `js/config.js` hay que implementar eso de verdad: al elegir un repaso, servir una hermana de esa pregunta que la persona aún no haya visto (y pedir una nueva si no hay), y contar su respuesta en la memoria de la pregunta original. Con `AI_GEN = true` el recorrido dice "nunca la misma pregunta" y la página de compra dice que el banco crece con preguntas nuevas.
+- Si la API falla (sin saldo, clave mala), la función se detiene; los repasos se saltan hasta que vuelva a funcionar. Revisa los registros en **Edge Functions** → `generar` → **Logs** y el saldo en la consola de Anthropic.
+- `AI_GEN = true` en `js/config.js` hace que el recorrido y la página de compra digan "nunca repites una pregunta". Si algún día se apaga la IA, ponlo en `false`.
 
 ## 8. Prueba gratis sin cuenta
 
