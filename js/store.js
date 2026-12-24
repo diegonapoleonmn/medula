@@ -125,7 +125,7 @@ class SupaStore {
     return data;
   }
   async startCheckout() { return this._fn({ action: 'crear' }); }        // devuelve {url} de Mercado Pago o {already:true}
-  async confirmPayment(paymentId) { return this._fn({ action: 'confirmar', payment_id: String(paymentId) }); }
+  async confirmPayment(orderId) { return this._fn({ action: 'confirmar', order_id: String(orderId || '') }); }
   async loadDocs() {
     const out = {}; const { data, error } = await this.sb.from('user_docs').select('key,data').eq('exam', EXAM);
     if (error) throw this._err(error);

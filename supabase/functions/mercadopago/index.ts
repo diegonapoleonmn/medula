@@ -1,11 +1,11 @@
-// Función de Supabase "mercadopago": cobra con Mercado Pago (Checkout Pro) y activa la cuenta sola.
+// Función de Supabase "mercadopago": cobra con Mercado Pago (Checkout Pro vía API de Orders) y activa la cuenta sola.
 // Un solo archivo, sin dependencias, para pegarlo en Supabase → Edge Functions → editor.
 // Acciones:
-//   POST {action:"crear"}                    (usuario con sesión) → crea el pago y devuelve {url} de Mercado Pago
-//   POST {action:"confirmar", payment_id}    (usuario con sesión) → revisa un pago al volver de Mercado Pago
-//   POST/GET de Mercado Pago (webhook)       → revisa el pago en la API de Mercado Pago y da acceso si está aprobado
-// El acceso solo se da después de consultar el pago directamente a Mercado Pago con tu access token,
-// así que un aviso falso no puede desbloquear a nadie.
+//   POST {action:"crear"}                   (usuario con sesión) → crea una order y devuelve {url} (checkout_url de Mercado Pago)
+//   POST {action:"confirmar", order_id?}    (usuario con sesión) → al volver de Mercado Pago revisa esa order, o sus últimas pendientes
+//   POST de Mercado Pago (webhook "Order")  → revisa la order en la API de Mercado Pago y da (o quita) el acceso
+// El acceso solo se da después de consultar la order directamente a Mercado Pago con tu access token,
+// así que un aviso falso no puede desbloquear a nadie. Un reembolso total o un contracargo quitan el acceso.
 //
 // Secretos (Supabase → Edge Functions → Secrets):
 //   MP_ACCESS_TOKEN   obligatorio. El de prueba empieza con TEST- ; el real con APP_USR-
@@ -79,25 +79,31 @@ async function mp(c: ReturnType<typeof cfg>, path: string, init: RequestInit = {
   return body;
 }
 
-// Revisa un pago en Mercado Pago, lo guarda y da (o quita) el acceso. Devuelve el estado.
-async function processPayment(c: ReturnType<typeof cfg>, paymentId: string, mustBeUser?: string) {
-  if (!/^\d+$/.test(paymentId)) return { ok: false, reason: "id inválido" };
-  const p = await mp(c, `/v1/payments/${paymentId}`);
-  const [uid, exam] = String(p.external_reference || "").split("|");
-  if (!UUID.test(uid || "") || exam !== c.exam) return { ok: false, reason: "pago de otra cosa" };
-  if (mustBeUser && uid !== mustBeUser) return { ok: false, reason: "el pago es de otra cuenta" };
-  const amount = Number(p.transaction_amount || 0), currency = String(p.currency_id || "");
-  const status = String(p.status || "");
+// external_reference solo admite letras, números, "-" y "_": "enam_<user_id>"
+const extRef = (c: ReturnType<typeof cfg>, uid: string) => `${c.exam}_${uid}`;
+function parseRef(ref: string) { const k = ref.indexOf("_"); return k < 0 ? ["", ""] : [ref.slice(k + 1), ref.slice(0, k)]; }
+const ORDER_ID = /^[A-Za-z0-9_-]{6,64}$/;
+
+// Revisa una order en Mercado Pago (API de Orders), la guarda y da (o quita) el acceso. Devuelve el estado.
+async function processOrder(c: ReturnType<typeof cfg>, orderId: string, mustBeUser?: string) {
+  if (!ORDER_ID.test(orderId)) return { ok: false, reason: "id inválido" };
+  const o = await mp(c, `/v1/orders/${encodeURIComponent(orderId)}`);
+  const [uid, exam] = parseRef(String(o.external_reference || ""));
+  if (!UUID.test(uid || "") || exam !== c.exam) return { ok: false, reason: "order de otra cosa" };
+  if (mustBeUser && uid !== mustBeUser) return { ok: false, reason: "la order es de otra cuenta" };
+  const amount = Number(o.total_paid_amount || o.total_amount || 0), currency = String(o.currency || "");
+  const status = String(o.status || ""), detail = String(o.status_detail || "");
   await rest(c, "payments?on_conflict=id", {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({
-      id: String(p.id), user_id: uid, exam, status, status_detail: String(p.status_detail || ""),
-      amount, currency, live: p.live_mode === true, updated_at: new Date().toISOString(),
+      id: String(o.id), user_id: uid, exam, status, status_detail: detail,
+      amount, currency, live: !c.token.startsWith("TEST-"), updated_at: new Date().toISOString(),
     }),
   });
-  const source = `mercadopago:${p.id}`;
-  if (status === "approved") {
+  const source = `mercadopago:${o.id}`;
+  const paid = status === "processed" && (detail === "accredited" || (o.transactions?.payments || []).some((p: { status?: string; status_detail?: string }) => p.status === "processed" && p.status_detail === "accredited"));
+  if (paid) {
     if (currency !== "PEN" || amount + 0.01 < c.price) return { ok: false, status, reason: "monto o moneda no coinciden" };
     const cur = await accessOf(c, uid);
     const until = cur && new Date(cur.valid_until) > new Date(c.until) ? cur.valid_until : new Date(c.until).toISOString();
@@ -108,7 +114,7 @@ async function processPayment(c: ReturnType<typeof cfg>, paymentId: string, must
     });
     return { ok: true, status, valid_until: until };
   }
-  if (["refunded", "charged_back", "cancelled"].includes(status)) {
+  if (["refunded", "charged_back", "canceled"].includes(status)) {
     const cur = await accessOf(c, uid);
     if (cur && cur.source === source) {
       await rest(c, `access?user_id=eq.${uid}&exam=eq.${encodeURIComponent(exam)}`, { method: "DELETE" });
@@ -123,15 +129,17 @@ async function signatureOk(c: ReturnType<typeof cfg>, req: Request, dataId: stri
   if (!c.whsecret || !sig) return true;
   const parts = Object.fromEntries(sig.split(",").map((s) => s.trim().split("=", 2) as [string, string]));
   const reqId = req.headers.get("x-request-id") || "";
-  const id = /^[a-z0-9]+$/i.test(dataId) ? dataId.toLowerCase() : dataId;
-  let manifest = "";
-  if (id) manifest += `id:${id};`;
-  if (reqId) manifest += `request-id:${reqId};`;
-  if (parts.ts) manifest += `ts:${parts.ts};`;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(c.whsecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(manifest)));
-  const hex = [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
-  return hex === parts.v1;
+  // Mercado Pago pide el id en minúsculas cuando es alfanumérico; se prueba también tal cual por si acaso
+  for (const id of [...new Set([dataId.toLowerCase(), dataId])]) {
+    let manifest = "";
+    if (id) manifest += `id:${id};`;
+    if (reqId) manifest += `request-id:${reqId};`;
+    if (parts.ts) manifest += `ts:${parts.ts};`;
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(manifest)));
+    if ([...mac].map((b) => b.toString(16).padStart(2, "0")).join("") === parts.v1) return true;
+  }
+  return false;
 }
 
 export async function handle(req: Request): Promise<Response> {
@@ -148,37 +156,58 @@ export async function handle(req: Request): Promise<Response> {
       const user = await userFrom(c, req);
       if (!user) return json({ error: "Inicia sesión para pagar." }, 401);
       if (body.action === "confirmar") {
-        const r = await processPayment(c, String(body.payment_id || ""), user.id);
-        return json(r);
+        // Al volver de Mercado Pago: revisa la order que llega en la dirección o, si no llega, las últimas pendientes de este usuario
+        const given = String(body.order_id || body.payment_id || "");
+        let ids: string[] = given && ORDER_ID.test(given) ? [given] : [];
+        if (!ids.length) {
+          const since = new Date(Date.now() - 3 * 864e5).toISOString();
+          const rows = await rest(c, `payments?user_id=eq.${user.id}&exam=eq.${encodeURIComponent(c.exam)}&created_at=gte.${encodeURIComponent(since)}&status=not.in.(processed,refunded,canceled,expired,failed)&order=created_at.desc&limit=5&select=id`);
+          ids = (rows || []).map((r: { id: string }) => r.id);
+        }
+        let last: Record<string, unknown> = { ok: false, reason: "sin order" };
+        for (const id of ids) { last = await processOrder(c, id, user.id).catch((e) => ({ ok: false, reason: String(e.message || e) })); if (last.ok) break; }
+        return json(last);
       }
       const cur = await accessOf(c, user.id);
       if (cur && new Date(cur.valid_until) > new Date()) return json({ already: true, valid_until: cur.valid_until });
       if (!c.site) return json({ error: "Falta configurar SITE_URL en los secretos de la función." }, 500);
+      if (!user.email) return json({ error: "Tu cuenta no tiene correo; Mercado Pago lo pide para pagar." }, 400);
       const back = c.site + (c.site.includes("?") ? "&" : "?") + "pago=1";
-      const pref = await mp(c, "/checkout/preferences", {
+      const total = c.price.toFixed(2);
+      const title = `${c.app} · acceso completo ${c.exam.toUpperCase()}`;
+      const order = await mp(c, "/v1/orders", {
         method: "POST",
         headers: { "X-Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({
-          items: [{ id: `${c.exam}-acceso`, title: `${c.app} · acceso completo ${c.exam.toUpperCase()}`, quantity: 1, currency_id: "PEN", unit_price: c.price }],
-          payer: user.email ? { email: user.email } : undefined,
-          external_reference: `${user.id}|${c.exam}`,
-          metadata: { user_id: user.id, exam: c.exam },
-          back_urls: { success: back, failure: back, pending: back },
-          auto_return: "approved",
-          notification_url: `${c.sbUrl}/functions/v1/mercadopago`,
-          statement_descriptor: c.app.normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 13),
+          type: "online",
+          processing_mode: "manual",
+          total_amount: total,
+          external_reference: extRef(c, user.id),
+          description: title,
+          payer: { email: user.email },
+          items: [{ title, unit_price: total, quantity: 1 }],
+          config: {
+            statement_descriptor: c.app.normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 13),
+            online: { success_url: back, failure_url: back, pending_url: back, auto_return: "approved" },
+          },
         }),
       });
-      const test = c.token.startsWith("TEST-");
-      return json({ url: test && pref.sandbox_init_point ? pref.sandbox_init_point : pref.init_point, test });
+      if (!order || !order.id || !order.checkout_url) throw new Error("Mercado Pago no devolvió el enlace de pago.");
+      // Se guarda la order para poder revisarla al volver, aunque la dirección de vuelta no traiga su id
+      await rest(c, "payments?on_conflict=id", {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+        body: JSON.stringify({ id: String(order.id), user_id: user.id, exam: c.exam, status: String(order.status || "created"), amount: Number(total), currency: String(order.currency || "PEN"), live: !c.token.startsWith("TEST-") }),
+      });
+      return json({ url: order.checkout_url, order_id: order.id, test: c.token.startsWith("TEST-") });
     }
 
-    // --- aviso de Mercado Pago (webhook) ---
-    const type = String(body.type || body.topic || url.searchParams.get("type") || url.searchParams.get("topic") || "");
-    const dataId = String((body.data as { id?: unknown } | undefined)?.id ?? url.searchParams.get("data.id") ?? url.searchParams.get("id") ?? "");
-    if (type !== "payment" || !dataId) return json({ ignored: true });  // otros avisos (merchant_order, etc.)
-    if (!(await signatureOk(c, req, url.searchParams.get("data.id") || dataId))) return json({ error: "firma inválida" }, 401);
-    const r = await processPayment(c, dataId);
+    // --- aviso de Mercado Pago (webhook del evento "Order") ---
+    const type = String(body.type || url.searchParams.get("type") || url.searchParams.get("topic") || "");
+    const dataId = String(url.searchParams.get("data.id") ?? (body.data as { id?: unknown } | undefined)?.id ?? "");
+    if (type !== "order" || !dataId) return json({ ignored: true });  // otros avisos
+    if (!(await signatureOk(c, req, dataId))) return json({ error: "firma inválida" }, 401);
+    const r = await processOrder(c, dataId);
     return json({ received: true, ...r });
   } catch (e) {
     console.error(e);

@@ -30,7 +30,7 @@ let ACC = null, PAYRET = null, payPoll = null;          // acceso pagado y vuelt
 const locked = () => !!(ACC && ACC.required && !ACC.paid);
 const fday = ts => new Date(ts).toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
 // Mercado Pago vuelve a la web con ?pago=1&payment_id=...&status=...
-{ const q = new URLSearchParams(location.search); if (q.has('pago')) { PAYRET = { id: q.get('payment_id') || q.get('collection_id') || '', status: q.get('status') || q.get('collection_status') || '' }; window.history.replaceState(null, '', location.pathname + '#pago'); } }
+{ const q = new URLSearchParams(location.search); if (q.has('pago')) { PAYRET = { id: q.get('order_id') || q.get('payment_id') || q.get('collection_id') || '', status: q.get('status') || q.get('collection_status') || '' }; window.history.replaceState(null, '', location.pathname + '#pago'); } }
 
 const blank = () => ({ study: { resp: {}, rep: {}, reports: {}, err: {}, plan: { blocks: 4, size: 40 } }, attempts: {}, sessions: {} });
 function fromDocs(docs) {
@@ -500,7 +500,7 @@ function payView() {
   let tries = 0;
   const check = async () => {
     try {
-      if (tries === 0 && r.id) await store.confirmPayment(r.id).catch(() => null);
+      if (tries % 5 === 0) await store.confirmPayment(r.id || '').catch(() => null);   // revisa la order con Mercado Pago (al inicio y cada ~15 s)
       const a = await store.getAccess();
       if (a.paid) { ACC = a; PAYRET = null; DATA = null; ENG = null; toast('¡Pago aprobado! Ya tienes acceso completo.'); location.hash = 'pago'; await boot(); return; }
     } catch (e) {}
