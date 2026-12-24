@@ -1,6 +1,7 @@
 import * as C from './config.js';
 import { store } from './store.js';
 import { Engine, today, BASE_SIM } from './engine.js';
+import { BANCO } from './catalog.js';
 
 /* ---------- constantes ---------- */
 const AREAS = { MED: ['Medicina', 40], PED: ['Pediatría', 34], EMG: ['Emergencias y críticos', 16], GO: ['Gineco-obstetricia', 30], CIR: ['Cirugía general', 30], SP: ['Salud pública y prevención', 14], CB: ['Ciencias básicas', 10], ETI: ['Ética', 2], INV: ['Investigación', 2], GES: ['Gestión', 2] };
@@ -44,7 +45,7 @@ let DATA = null, BY = new Map(), SIMS = new Map(), TEMA = new Map(), ENG = null;
 let GEN = [];   // preguntas generadas con IA para este usuario (tabla gen_items)
 let ST = null, sess = null, tick = null, authMsg = '';
 let F = { cells: [], flag: false }, revLimit = 50, keepF = false;   // filtros de revisión (selección múltiple)   // filtros de revisión
-let simConfirm = false, aConfirm = false, sumQuery = '', sumArea = '';
+let simConfirm = false, aConfirm = false;
 let ACC = null, PAYRET = null, payPoll = null;          // acceso pagado y vuelta desde Mercado Pago
 const locked = () => !!(ACC && ACC.required && !ACC.paid);
 const isGuest = () => !!(store.user && store.user.guest);   // probando sin cuenta
@@ -87,7 +88,7 @@ function shell() {
       : store.user && DATA && locked() ? `<div class="freebar">Versión gratis: ${DATA.items.length} preguntas de muestra. <a href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a></div>` : '') +
     (store.status === 'error' ? '<div class="syncerr">No se pudo guardar en la nube. Se reintenta solo; tu avance queda guardado en este navegador.</div>' : '');
   const h = location.hash.slice(1) || 'inicio';
-  const items = store.user && DATA ? [['inicio', 'Inicio'], ['historial', 'Historial'], ['simulacros', 'Simulacros'], ...(isGuest() ? [['login', 'Entrar'], ['registro', 'Crear cuenta']] : [['ajustes', 'Ajustes']]), ...(locked() ? [['comprar', 'Desbloquear']] : [])] : [];
+  const items = store.user && DATA ? [['inicio', 'Inicio'], ['practicar', 'Por tema'], ['historial', 'Historial'], ['simulacros', 'Simulacros'], ...(isGuest() ? [['login', 'Entrar'], ['registro', 'Crear cuenta']] : [['ajustes', 'Ajustes']]), ...(locked() ? [['comprar', 'Desbloquear']] : [])] : [];
   $('#menu').innerHTML = items.map(([k, t]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${t}</a>`).join('');
 }
 
@@ -173,7 +174,8 @@ function route() {
   if ((m = /^resultado-(.+)$/.exec(h))) return simResults(m[1]);
   if (h === 'errores') { F = QUICK(); keepF = true; location.hash = 'revisar'; return; }
   if (h === 'revisar') return reviewAll();
-  if (h === 'resumenes') { location.hash = 'inicio'; return; }   // los resúmenes ya no tienen pestaña (siguen en cada corrección)
+  if (h === 'resumenes') { location.hash = 'inicio'; return; }   // los resúmenes ya no existen
+  if (h === 'practicar') return practice();
   if (h === 'historial') return history();
   if (h === 'ajustes') return settings();
   if (h === 'comprar') return buyView();
@@ -239,7 +241,7 @@ function areaBars(rows) {
   if (!ks.length) return '<p class="mut small">Aún no hay respuestas. Aparecerán al terminar tu primer bloque o simulacro.</p>';
   return `<div class="bars">${ks.map(k => { const [c, n] = ar[k], p = pct(c, n); return `<div class="bar-row"><span>${AREAS[k][0]} <span class="mut small">(${AREAS[k][1]} en el examen)</span></span><div class="bar"><i class="${p < 60 ? 'lo' : ''}" style="width:${p}%"></i></div><span class="v">${c}/${n} · ${p}%</span></div>`; }).join('')}</div>`;
 }
-const openA = () => Object.values(ST.sessions).filter(x => x.mode === 'A' && x.open).sort((a, b) => b.start - a.start)[0];
+const openA = () => Object.values(ST.sessions).filter(x => x.mode === 'A' && x.open && !x.custom).sort((a, b) => b.start - a.start)[0];
 function doneToday() { const t = today(); let n = 0; for (const x of Object.values(ST.sessions)) if (x.mode === 'A') { if (!x.open && x.end && dayOf(x.end) === t) n += (x.items || []).length; if (x.open && dayOf(x.start) === t) n += Object.keys(x.ans || {}).length; } return n; }
 function home() {
   refreshGen();
@@ -260,7 +262,7 @@ function home() {
       <div class="card"><div class="mut small">Repasos para hoy</div><div class="big">${reps}</div><div class="small mut">errores que vuelven a los 1, 3 y 7 días</div></div>
     </div>
     <div class="grid g2" style="margin-top:18px">
-      <div class="card"><h3>Plan de hoy</h3><p class="mut small">${plan.blocks} bloques de ${plan.size} preguntas · llevas ${dt} de ${goal}</p>
+      <div class="card"><h3>Plan de hoy <span class="pill ok">Recomendado</span></h3><p class="mut small">${plan.blocks} bloques de ${plan.size} preguntas · llevas ${dt} de ${goal}</p>
         <div class="bar" style="margin:8px 0 14px"><i style="width:${Math.min(100, pct(dt, goal))}%"></i></div>
         ${oa ? '' : `<div class="tabs" style="margin:0 0 4px">${[['examen', 'Modo examen'], ['estudio', 'Modo estudio']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-act="setmode" data-arg="${k}">${t}</button>`).join('')}${mode === 'examen' ? `<button class="chip ${plan.timed !== false ? 'on' : ''}" data-act="settimed">⏱ Con tiempo</button>` : ''}</div>
         <p class="small mut" style="margin:0 0 4px">${mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${plan.timed !== false ? ' con tiempo' : ''} y revisas al final.`}</p>`}
@@ -268,6 +270,7 @@ function home() {
       <div class="card"><h3>Simulacros</h3>${paused.map(s => `<p class="small">⏸ ${esc(s.name)} en pausa · <a href="#sim-${esc(s.id)}">continuar</a></p>`).join('')}
         <div class="list" style="margin-top:8px">${DATA.sims.map(s => simLine(s)).join('')}</div></div>
     </div>
+    ${practiceCard()}
     <div class="card" style="margin-top:18px"><h3>Por área</h3><p class="mut small">Bloques y simulacros terminados. En rojo, menos de 60%.</p>${areaBars(allAnswers())}</div>
     ${tipCard()}
   </div>`;
@@ -314,9 +317,8 @@ function optsHTML(it, ans, act, strike) {
 function revealHTML(it, ans) {
   const opts = it.o.map((o, j) => { const l = L[j], good = l === it.k, mine = l === ans, xp = it.x && it.x[j];
     return `<div class="opt rv ${good ? 'good' : mine ? 'wrong' : ''}"><div class="ol"><b>${l}</b><span>${esc(o)}${good ? ' ✓' : mine ? ' ✗' : ''}</span></div>${xp ? `<p class="oxp">${md(xp)}</p>` : ''}</div>`; }).join('');
-  const t = it.tema && TEMA.get(it.tema);
   const box = (cls, ico, name, v) => v && String(v).trim() ? `<div class="xb ${cls}"><strong>${ico} ${name}</strong><div>${md(v)}</div></div>` : '';
-  return `<div class="opts">${opts}</div>${box('xe', '🩺', 'Explicación', it.e)}${box('xt', '🪤', 'Trampa', it.t)}${box('xd', '🕵', 'Tip sucio', it.d)}${box('rec', '💡', 'Para recordar', it.p)}${mdTable(it.tb)}${t ? temaHTML(t) : ''}`;
+  return `<div class="opts">${opts}</div>${box('xe', '🩺', 'Explicación', it.e)}${box('xt', '🪤', 'Trampa', it.t)}${box('xd', '🕵', 'Tip sucio', it.d)}${box('rec', '💡', 'Para recordar', it.p)}${mdTable(it.tb)}`;
 }
 // Tabla en markdown (| a | b |) → tabla HTML con scroll horizontal en pantallas chicas
 function mdTable(src) {
@@ -329,7 +331,6 @@ function mdTable(src) {
   return `<div class="tbw"><table class="tb mdt"><thead><tr>${h.map(c => `<th>${md(c)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${h.map((_, i) => `<td>${md(r[i] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 const bullets = v => (Array.isArray(v) ? v : v ? [v] : []).filter(Boolean).map(x => `<li>${md(x)}</li>`).join('');
-function temaHTML(t, open) { return `<details class="sum" ${open ? 'open' : ''}><summary>📘 Resumen del tema: ${esc(t.t)}</summary>${SEC.map(([k, n]) => t.r && t.r[k] && t.r[k].length ? `<div class="sec"><strong>${n}</strong><ul>${bullets(t.r[k])}</ul></div>` : '').join('')}</details>`; }
 const keyPill = it => it.keyLow ? '<span class="pill warn" title="La clave oficial no se publicó; esta es la más probable">clave por verificar</span>' : '';
 const areaPill = it => it.area && AREAS[it.area] ? `<span class="pill">${AREAS[it.area][0]}</span>` : '';
 function errChips(id) { const e = ST.study.err[id]; return `<div class="conf"><span class="small mut">¿Por qué fallaste?</span>${ERR.map(([k, t]) => `<button class="chip ${e === k ? 'on' : ''}" data-act="errtag" data-arg="${esc(id)}|${k}">${t}</button>`).join('')}</div>`; }
@@ -341,11 +342,16 @@ function reviewItem(it, ans, conf, head, opts = {}) {
 }
 
 /* ---------- Bloque estándar (modo examen o modo estudio) ---------- */
-function packA() { const x = sess; return { id: x.id, mode: 'A', study: !!x.study, timed: !!x.timed, rev: x.rev || {}, start: x.start, open: !x.done, ids: x.list.map(i => i.id), ps: x.ps, reps: x.reps, i: x.i, ans: x.ans, conf: x.conf, flags: x.flags, strike: x.strike, left: x.left, tt: x.tt, items: x.items || [], end: x.end || null }; }
+const sessName = (x, long) => x.custom ? 'Práctica por tema' + (long && x.title ? ': ' + x.title : '') : 'Bloque estándar';
+function packA() { const x = sess; return { id: x.id, mode: 'A', custom: !!x.custom, title: x.title || '', study: !!x.study, timed: !!x.timed, rev: x.rev || {}, start: x.start, open: !x.done, ids: x.list.map(i => i.id), ps: x.ps, reps: x.reps, i: x.i, ans: x.ans, conf: x.conf, flags: x.flags, strike: x.strike, left: x.left, tt: x.tt, items: x.items || [], end: x.end || null }; }
+function sessFrom(x) {
+  const list = x.ids.map(k => BY.get(k)).filter(Boolean);
+  if (!list.length) return null;
+  return { id: x.id, mode: 'A', custom: !!x.custom, title: x.title || '', study: !!x.study, timed: !x.study && x.timed !== false, rev: x.rev || {}, start: x.start, list, ps: x.ps || [], reps: x.reps || [], i: Math.min(x.i || 0, list.length - 1), ans: x.ans || {}, conf: x.conf || {}, flags: x.flags || {}, strike: x.strike || {}, left: Math.max(60, x.left || 0), tt: x.tt || {}, done: false };
+}
 function resumeA(id) {
   const x = ST.sessions[id]; if (!x || !x.open) { location.hash = 'inicio'; return; }
-  const list = x.ids.map(k => BY.get(k)).filter(Boolean);
-  sess = { id: x.id, mode: 'A', study: !!x.study, timed: !x.study && x.timed !== false, rev: x.rev || {}, start: x.start, list, ps: x.ps || [], reps: x.reps || [], i: Math.min(x.i || 0, list.length - 1), ans: x.ans || {}, conf: x.conf || {}, flags: x.flags || {}, strike: x.strike || {}, left: Math.max(60, x.left || 0), tt: x.tt || {}, done: false };
+  sess = sessFrom(x); if (!sess) { x.open = false; saveSess(x); location.hash = 'inicio'; return; }
   if (location.hash === '#bloque-a') blockA(); else location.hash = 'bloque-a';
 }
 function blockA() {
@@ -382,17 +388,17 @@ function renderA() {
   app.innerHTML = `<div class="wrap narrow">
     <div class="sessbar"><button data-act="exitA">⏸ Salir · continuar después</button><button data-act="finA">🏁 ${sess.study ? 'Terminar' : 'Terminar y corregir'}</button></div>
     ${aConfirm ? `<div class="card" style="border-color:var(--warn);margin-bottom:12px"><strong>¿Terminar el bloque?</strong> <span class="mut">${n - done ? `Te faltan ${n - done} sin responder; no cuentan.` : 'Ya respondiste todas.'}</span><div class="nav"><button class="pri" data-act="finAyes">Sí, terminar</button><button data-act="finAno">Seguir</button></div></div>` : ''}
-    <div class="qn"><button class="flagb ${sess.flags[it.id] ? 'on' : ''}" data-act="flagA">⚑ ${sess.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>Bloque estándar${sess.study ? ' · estudio' : ''} · ${sess.i + 1} de ${n}</span><span class="pill">${done} respondidas</span>${sess.reps[sess.i] ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}<span class="sp"></span>${sess.timed ? `<span class="timer" id="tmA">${fmt(sess.left)}</span>` : ''}</div>
+    <div class="qn"><button class="flagb ${sess.flags[it.id] ? 'on' : ''}" data-act="flagA">⚑ ${sess.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>${sessName(sess)}${sess.study ? ' · estudio' : ''} · ${sess.i + 1} de ${n}</span><span class="pill">${done} respondidas</span>${sess.reps[sess.i] ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}<span class="sp"></span>${sess.timed ? `<span class="timer" id="tmA">${fmt(sess.left)}</span>` : ''}</div>
     <p class="stem">${esc(it.s)}</p>${body}</div>`;
 }
-function finishA() {
+function finishA(nav = true) {
   clearInterval(tick); trackTime(); sess.done = true; sess.end = Date.now(); sess.items = [];
   sess.list.forEach((it, j) => { const a = sess.ans[it.id]; if (!a) return; const conf = sess.conf[it.id] || 'd';
     ENG.record(ST, it, a, conf, 'A', sess.ps[j], !!sess.reps[j]);
     sess.items.push({ id: it.id, a, ok: a === it.k, conf, p: sess.ps[j], f: !!sess.flags[it.id], t: sess.tt[it.id] || 0, rep: sess.reps[j] || 0 }); });
   const doc = packA(); doc.open = false; saveSess(doc); saveStudy();
   askGen(sess.items.map(r => ({ it: BY.get(r.id), ok: r.ok, conf: r.conf })));
-  const id = sess.id; sess = null; location.hash = 'sesion-' + id;
+  const id = sess.id; sess = null; if (nav) location.hash = 'sesion-' + id;
 }
 function reviewA(id) {
   const x = ST.sessions[id]; if (!x) { location.hash = 'historial'; return; }
@@ -400,12 +406,110 @@ function reviewA(id) {
   const items = (x.items || []).map(r => ({ r, it: BY.get(r.id) })).filter(z => z.it);
   const c = items.filter(z => z.r.ok).length, cs = items.filter(z => z.r.ok && z.r.conf !== 'g').length, n = items.length, z = zoneOf(n ? cs / n : 0);
   const shown = items.filter(z => passF(z.r.ok, z.r.conf, z.r.f));
-  app.innerHTML = `<div class="wrap narrow"><p class="mut small" style="margin:0">Bloque estándar${x.study ? ' · estudio' : ''} · ${fdate(x.start)}</p><h1>${c} de ${n} correctas</h1>
+  app.innerHTML = `<div class="wrap narrow"><p class="mut small" style="margin:0">${esc(sessName(x, true))}${x.study ? ' · estudio' : ''} · ${fdate(x.start)}</p><h1>${c} de ${n} correctas</h1>
     <p class="mut">${n ? `${pct(cs, n)}% sin contar adivinadas · <strong>${z[1]}</strong>: ${z[2]}` : 'No respondiste preguntas en este bloque.'}</p>
     ${(x.ids || []).length - n > 0 ? `<p class="small mut">${x.ids.length - n} quedaron sin responder y vuelven al banco.</p>` : ''}
     ${filterBar()}
     <div>${shown.map(({ r, it }) => reviewItem(it, r.a, r.conf, `<span>Pregunta ${items.findIndex(q => q.it.id === it.id) + 1}</span>`, { rep: r.rep })).join('') || '<p class="mut">Nada que mostrar con este filtro.</p>'}</div>
-    <div class="nav"><a class="btn pri" href="#inicio">Volver al inicio</a></div></div>`;
+    <div class="nav"><a class="btn pri" href="#inicio">Volver al inicio</a>${x.custom ? '<a class="btn" href="#practicar">Armar otra práctica</a>' : ''}</div></div>`;
+}
+
+/* ---------- Practicar por tema (como "Create Test" de UWorld; solo banco, no simulacros) ---------- */
+// Filtros de estado: se suman (OR). "Todas" apaga los demás. Temas: selección múltiple por área.
+const PST = [['all', 'Todas'], ['new', 'No vistas'], ['bad', 'Incorrectas'], ['flag', '⚑ Marcadas'], ['unsure', 'Dudadas o adivinadas']];
+const PMAX = 100;
+let P = { st: ['all'], sel: [], n: 20, mode: 'estudio', timed: true, open: [] };
+const openP = () => Object.values(ST.sessions).filter(x => x.mode === 'A' && x.open && x.custom).sort((a, b) => b.start - a.start)[0];
+const tKey = it => (it.area || 'MED') + '|' + (it.tema || '');
+function flaggedIds() {   // marcadas en bloques (la marca más reciente manda)
+  const out = new Set();
+  for (const x of Object.values(ST.sessions).filter(x => x.mode === 'A').sort((a, b) => a.start - b.start)) {
+    if (x.flags) { for (const id of x.ids || Object.keys(x.flags)) x.flags[id] ? out.add(id) : out.delete(id); }
+    else for (const r of x.items || []) r.f ? out.add(r.id) : out.delete(r.id);
+  }
+  return out;
+}
+function pStatus() {
+  const fl = flaggedIds(), R = ST.study.resp;
+  return it => { const r = R[it.id]; return { new: !r, bad: !!r && !r.ok, flag: fl.has(it.id), unsure: !!r && (r.conf === 'd' || r.conf === 'g') }; };
+}
+const pPass = s => P.st.includes('all') || P.st.some(k => s[k]);
+// Áreas → temas. Cada fila: key, t (título), total (en el banco completo), have (a tu alcance), ids (a tu alcance y con el filtro)
+function pGroups() {
+  const stat = pStatus(), byA = {}, cnt = { all: 0, new: 0, bad: 0, flag: 0, unsure: 0 };
+  const row = (a, tema, title) => { const A = byA[a] = byA[a] || new Map(), k = a + '|' + tema;
+    if (!A.has(k)) A.set(k, { key: k, area: a, tema, t: title || (tema && TEMA.get(tema) ? TEMA.get(tema).t : ''), total: 0, have: 0, ids: [] });
+    return A.get(k); };
+  if (locked()) for (const [a, list] of Object.entries(BANCO)) for (const [tema, title, n] of list) row(a, tema, title).total = n;
+  for (const it of ENG.pool) {
+    const r = row(it.area || 'MED', it.tema || '', ''), s = stat(it); r.have++; if (!locked()) r.total++;
+    cnt.all++; for (const k of ['new', 'bad', 'flag', 'unsure']) if (s[k]) cnt[k]++;
+    if (pPass(s)) r.ids.push(it.id);
+  }
+  const groups = Object.keys(AREAS).filter(a => byA[a]).map(a => {
+    const rows = [...byA[a].values()].map(r => Object.assign(r, { total: Math.max(r.total, r.have) }));
+    rows.sort((x, y) => (!x.tema) - (!y.tema) || (x.t || '').localeCompare(y.t || '', 'es'));
+    return { area: a, rows };
+  });
+  return { groups, cnt };
+}
+const pSelIds = groups => { const sel = new Set(P.sel); return groups.flatMap(g => g.rows.filter(r => sel.has(r.key)).flatMap(r => r.ids)); };
+const ckI = st => `<i class="ck ${st}" aria-hidden="true"></i>`;
+function practiceCard() {
+  const op = openP();
+  return `<div class="card" style="margin-top:18px"><div class="row" style="flex-wrap:wrap;gap:10px"><div style="flex:1;min-width:220px"><h3 style="margin:0">Practicar por tema</h3><p class="mut small" style="margin:4px 0 0">Arma tu propio bloque: elige áreas y temas, filtra (no vistas, incorrectas, marcadas…) y decide cuántas preguntas.</p></div>
+    <div class="nav" style="margin:0">${op ? `<button data-act="resumeA" data-arg="${esc(op.id)}">Continuar práctica (${Object.keys(op.ans || {}).length}/${op.ids.length})</button>` : ''}<a class="btn" href="#practicar">Armar práctica</a></div></div></div>`;
+}
+function practice() {
+  const { groups, cnt } = pGroups(), sel = new Set(P.sel), ids = pSelIds(groups), av = ids.length;
+  const k = Math.max(1, Math.min(PMAX, P.n || 1)), take = Math.min(k, av), op = openP();
+  const anyHave = groups.some(g => g.rows.some(r => r.have));
+  const areaState = g => { const rs = g.rows.filter(r => r.have), on = rs.filter(r => sel.has(r.key)).length; return !rs.length ? 'off' : on === rs.length ? 'on' : on ? 'part' : ''; };
+  const msg = !P.sel.length ? 'Elige al menos un área o un tema.'
+    : !av ? 'Con este filtro no queda ninguna pregunta en lo que elegiste. Prueba con «Todas» o con otros temas.'
+    : k > av ? `Hay ${av} disponible${av === 1 ? '' : 's'} con esta selección, así que tu práctica tendrá ${av}.` : `${av} disponible${av === 1 ? '' : 's'} con esta selección.`;
+  const y = window.scrollY;
+  app.innerHTML = `<div class="wrap narrow"><h1>Practicar por tema</h1>
+    <p class="mut">Arma tu propio bloque con los temas que quieras reforzar. Para tu práctica diaria te recomendamos el <a href="#inicio">Bloque estándar</a>, que ya elige por ti lo que más se pregunta y lo que más te cuesta.</p>
+    ${op ? `<div class="card" style="border-color:var(--acc2);margin-top:12px"><strong>Tienes una práctica a medias.</strong> <span class="mut">${esc(op.title || '')} · ${Object.keys(op.ans || {}).length} de ${op.ids.length} respondidas.</span><div class="nav"><button class="pri" data-act="resumeA" data-arg="${esc(op.id)}">Continuar</button><button data-act="pend" data-arg="${esc(op.id)}">Terminarla y ver resultados</button></div></div>` : ''}
+    ${locked() ? `<div class="card" style="margin-top:12px"><strong>🔒 Versión gratis.</strong> <span class="mut">Puedes armar prácticas con las ${ENG.pool.length} preguntas de muestra. Los temas con candado se abren con el acceso completo (${C.CATALOG.preguntas} preguntas).</span><div class="nav"><a class="btn" href="#${isGuest() ? 'registro' : 'comprar'}">${isGuest() ? 'Crear cuenta' : 'Desbloquear todo · ' + esc(C.PRICE_LABEL)}</a></div></div>` : ''}
+    <div class="card" style="margin-top:14px"><h3>1. Qué preguntas</h3><p class="mut small" style="margin-top:0">Puedes elegir varias; se suman.</p>
+      <div class="tabs">${PST.map(([key, t]) => `<button class="chip ${P.st.includes(key) ? 'on' : ''}" data-act="pst" data-arg="${key}">${t} <span class="cnt">${cnt[key]}</span></button>`).join('')}</div></div>
+    <div class="card" style="margin-top:14px"><div class="row"><h3 style="margin:0">2. Áreas y temas</h3><span class="sp"></span><button class="lnk" data-act="pall">Seleccionar todo</button><button class="lnk" data-act="pnone" ${P.sel.length ? '' : 'disabled'}>Limpiar</button></div>
+      <p class="mut small">Toca un área para elegirla entera, o abre sus temas. El número es cuántas preguntas hay con el filtro.</p>
+      ${anyHave ? '' : '<p class="mut">No hay preguntas del banco a tu alcance.</p>'}
+      <div class="plist">${groups.map(g => { const st = areaState(g), op2 = P.open.includes(g.area), lk = g.rows.reduce((a, r) => a + r.total - r.have, 0), all = g.rows.reduce((a, r) => a + r.ids.length, 0);
+        return `<div class="pa ${st === 'off' ? 'dis' : ''}"><div class="pah"><button class="ckb" data-act="parea" data-arg="${g.area}" ${st === 'off' ? 'disabled' : ''}>${ckI(st)}<span class="pn">${AREAS[g.area][0]}</span><span class="cnt">${all}</span>${lk ? `<span class="lk">🔒 ${lk}</span>` : ''}</button><button class="lnk" data-act="popen" data-arg="${g.area}" aria-expanded="${op2}">${op2 ? 'Ocultar' : 'Ver'} temas (${g.rows.length}) ${op2 ? '▴' : '▾'}</button></div>
+          ${op2 ? `<div class="ptl">${g.rows.map(r => `<button class="ckb pt ${r.have ? '' : 'dis'}" data-act="ptema" data-arg="${esc(r.key)}" ${r.have ? '' : 'disabled'}>${ckI(sel.has(r.key) ? 'on' : r.have ? '' : 'off')}<span class="pn">${esc(r.t || 'Otros temas')}</span><span class="cnt">${r.have ? r.ids.length : ''}</span>${r.total > r.have ? `<span class="lk">🔒 ${r.total - r.have}</span>` : ''}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</div></div>
+    <div class="card" style="margin-top:14px"><h3>3. Cuántas y cómo</h3>
+      <div class="row" style="flex-wrap:wrap;gap:14px;align-items:flex-end"><div><label for="pn">Número de preguntas</label><input id="pn" type="number" min="1" max="${PMAX}" value="${k}" style="width:110px"></div>
+      <div class="tabs" style="margin:0">${[['estudio', 'Modo estudio'], ['examen', 'Modo examen']].map(([m, t]) => `<button class="chip ${P.mode === m ? 'on' : ''}" data-act="pmode" data-arg="${m}">${t}</button>`).join('')}${P.mode === 'examen' ? `<button class="chip ${P.timed ? 'on' : ''}" data-act="ptimed">⏱ Con tiempo</button>` : ''}</div></div>
+      <p class="small mut" style="margin:8px 0 0">${P.mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${P.timed ? ' con 1 minuto por pregunta' : ' sin tiempo'} y revisas al final.`}</p></div>
+    <div class="pbar"><span class="small ${av && P.sel.length ? 'mut' : 'warnt'}" id="pmsg">${msg}</span><span class="sp"></span><button class="pri" id="pgo" data-act="pstart" ${take ? '' : 'disabled'}>Crear práctica${take ? ' · ' + take + ' pregunta' + (take === 1 ? '' : 's') : ''}</button></div>
+  </div>`;
+  window.scrollTo(0, y);
+  const inp = $('#pn');
+  inp.oninput = () => { const v = parseInt(inp.value, 10); if (!(v > 0)) return; P.n = Math.min(PMAX, v); const t = Math.min(P.n, av);
+    $('#pgo').textContent = 'Crear práctica' + (t ? ' · ' + t + ' pregunta' + (t === 1 ? '' : 's') : '');
+    if (P.sel.length && av) $('#pmsg').textContent = P.n > av ? `Hay ${av} disponible${av === 1 ? '' : 's'} con esta selección, así que tu práctica tendrá ${av}.` : `${av} disponible${av === 1 ? '' : 's'} con esta selección.`; };
+  inp.onchange = () => { const v = parseInt(inp.value, 10); P.n = Math.max(1, Math.min(PMAX, v > 0 ? v : 20)); inp.value = P.n; inp.oninput(); };
+}
+function pTitle(groups) {
+  const sel = new Set(P.sel), parts = [];
+  for (const g of groups) { const rs = g.rows.filter(r => r.have), on = rs.filter(r => sel.has(r.key));
+    if (!on.length) continue; if (on.length === rs.length) parts.push(AREAS[g.area][0]); else parts.push(...on.map(r => r.t || 'Otros temas de ' + AREAS[g.area][0])); }
+  return parts.length > 3 ? parts.slice(0, 3).join(', ') + ` y ${parts.length - 3} más` : parts.join(', ');
+}
+function startPractice() {
+  const { groups } = pGroups(), ids = pSelIds(groups);
+  const take = Math.min(Math.max(1, Math.min(PMAX, P.n || 1)), ids.length); if (!take) { practice(); return; }
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  const list = ids.slice(0, take).map(id => BY.get(id)).filter(Boolean);
+  const old = openP(); if (old) { const keep = sess; sess = sessFrom(old); if (sess && Object.keys(sess.ans).length) finishA(false); else if (old) { old.open = false; saveSess(old); } sess = keep; }
+  const study = P.mode === 'estudio', timed = !study && P.timed;
+  sess = { id: 's' + Date.now(), mode: 'A', custom: true, title: pTitle(groups), study, timed, rev: {}, start: Date.now(), list, ps: list.map(it => Math.round(ENG.risk(it) * 100) / 100), reps: list.map(() => 0), i: 0, ans: {}, conf: {}, flags: {}, strike: {}, left: list.length * 60, tt: {}, done: false };
+  saveSess(packA());
+  if (location.hash === '#bloque-a') blockA(); else location.hash = 'bloque-a';
 }
 
 /* ---------- simulacros ---------- */
@@ -489,19 +593,6 @@ function reviewAll() {
 }
 
 /* ---------- resúmenes ---------- */
-function summaries() {
-  const q = sumQuery.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const match = t => (!sumArea || t.area === sumArea) && (!q || (t.t + ' ' + t.kw + ' ' + JSON.stringify(t.r)).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q));
-  const list = DATA.temas.filter(match);
-  const areas = Object.keys(AREAS).filter(k => DATA.temas.some(t => t.area === k));
-  app.innerHTML = `<div class="wrap narrow"><h1>Resúmenes</h1>${locked() ? `<p class="mut">En la versión gratis ves ${DATA.temas.length}, <a href="#comprar">desbloquea el resto</a>.</p>` : ''}
-    <input id="sq" type="search" placeholder="Buscar tema (ej. preeclampsia, sepsis neonatal)" value="${esc(sumQuery)}" style="margin-top:10px">
-    <div class="tabs"><button class="chip ${!sumArea ? 'on' : ''}" data-act="sarea" data-arg="">Todas</button>${areas.map(k => `<button class="chip ${sumArea === k ? 'on' : ''}" data-act="sarea" data-arg="${k}">${AREAS[k][0]}</button>`).join('')}</div>
-    <div id="slist">${list.map(t => temaHTML(t, list.length <= 3)).join('') || '<p class="mut">Sin resultados.</p>'}</div></div>`;
-  const inp = $('#sq'); inp.oninput = () => { sumQuery = inp.value; const pos = inp.selectionStart; summaries(); const n = $('#sq'); n.focus(); n.setSelectionRange(pos, pos); };
-}
-
-/* ---------- historial ---------- */
 function history() {
   const ses = Object.values(ST.sessions).filter(x => x.mode === 'A').sort((a, b) => b.start - a.start);
   const sims = DATA.sims.filter(s => ST.attempts[s.id] && ST.attempts[s.id].status === 'done');
@@ -509,7 +600,7 @@ function history() {
     <div class="nav"><button class="pri" data-act="revq">Revisar incorrectas y adivinadas</button><button data-act="reva">Todas mis preguntas</button></div>
     <h3 style="margin-top:18px">Simulacros</h3><div class="list" style="margin-top:8px">${sims.map(s => { const a = ST.attempts[s.id]; return `<div class="li"><div><div class="t">${esc(s.name)}</div><div class="small mut">${fdate(a.finishedAt)} · ${a.score.c}/${a.score.n}</div></div><span class="sp"></span><span class="pill ok">nota ${(a.score.c * 20 / a.score.n).toFixed(1)}</span><a class="btn" href="#resultado-${esc(s.id)}">Ver</a></div>`; }).join('') || '<p class="mut small">Aún no terminas ningún simulacro.</p>'}</div>
     <h3 style="margin-top:22px">Bloques</h3><div class="list" style="margin-top:8px">${ses.map(x => { const n = (x.items || []).length, c = (x.items || []).filter(i => i.ok).length;
-      return `<div class="li"><div><div class="t">Bloque estándar${x.study ? ' · estudio' : ''} · ${fdate(x.start)}</div><div class="small mut">${x.open ? `en curso · ${Object.keys(x.ans || {}).length} de ${x.ids.length}` : `${c} de ${n} correctas${n ? ' · ' + pct(c, n) + '%' : ''}`}</div></div><span class="sp"></span>${x.open ? `<button data-act="resumeA" data-arg="${esc(x.id)}">Continuar</button>` : `<a class="btn" href="#sesion-${esc(x.id)}">Ver</a>`}</div>`; }).join('') || '<p class="mut small">Aún no haces bloques.</p>'}</div></div>`;
+      return `<div class="li"><div><div class="t">${esc(sessName(x, true))}${x.study ? ' · estudio' : ''} · ${fdate(x.start)}</div><div class="small mut">${x.open ? `en curso · ${Object.keys(x.ans || {}).length} de ${x.ids.length}` : `${c} de ${n} correctas${n ? ' · ' + pct(c, n) + '%' : ''}`}</div></div><span class="sp"></span>${x.open ? `<button data-act="resumeA" data-arg="${esc(x.id)}">Continuar</button>` : `<a class="btn" href="#sesion-${esc(x.id)}">Ver</a>`}</div>`; }).join('') || '<p class="mut small">Aún no haces bloques.</p>'}</div></div>`;
 }
 
 /* ---------- ajustes ---------- */
@@ -582,6 +673,16 @@ const ACT = {
   },
   logout: async () => { leaveRunning('logout'); await store.signOut(); resetAll(); await goHome(); },   // al salir queda en modo prueba
   resumeA: id => resumeA(id),
+  pst: k => { if (k === 'all') P.st = ['all']; else { const s = P.st.filter(x => x !== 'all'); P.st = s.includes(k) ? s.filter(x => x !== k) : [...s, k]; if (!P.st.length) P.st = ['all']; } practice(); },
+  parea: a => { const g = pGroups().groups.find(x => x.area === a); if (!g) return; const ks = g.rows.filter(r => r.have).map(r => r.key), all = ks.every(x => P.sel.includes(x)); P.sel = all ? P.sel.filter(x => !ks.includes(x)) : [...new Set([...P.sel, ...ks])]; practice(); },
+  ptema: key => { P.sel = P.sel.includes(key) ? P.sel.filter(x => x !== key) : [...P.sel, key]; practice(); },
+  popen: a => { P.open = P.open.includes(a) ? P.open.filter(x => x !== a) : [...P.open, a]; practice(); },
+  pall: () => { P.sel = pGroups().groups.flatMap(g => g.rows.filter(r => r.have).map(r => r.key)); practice(); },
+  pnone: () => { P.sel = []; practice(); },
+  pmode: m => { P.mode = m === 'examen' ? 'examen' : 'estudio'; practice(); },
+  ptimed: () => { P.timed = !P.timed; practice(); },
+  pstart: () => startPractice(),
+  pend: id => { const x = ST.sessions[id]; if (!x || !x.open) return practice(); const s2 = sessFrom(x); if (!s2) { x.open = false; saveSess(x); return practice(); } sess = s2; finishA(); },
   pickA: l => { const it = sess.list[sess.i]; if (sess.study && sess.rev[it.id]) return; sess.ans[it.id] = sess.ans[it.id] === l ? undefined : l; if (!sess.ans[it.id]) delete sess.ans[it.id]; saveSess(packA()); renderA(); },
   confA: k => { const it = sess.list[sess.i]; if (sess.study && sess.rev[it.id]) return; sess.conf[it.id] = k; saveSess(packA()); renderA(); },
   movA: d => { trackTime(); sess.i = Math.max(0, Math.min(sess.list.length - 1, sess.i + Number(d))); saveSess(packA()); renderA(); window.scrollTo(0, 0); },
@@ -620,13 +721,12 @@ const ACT = {
   more: () => { revLimit += 50; const y = window.scrollY; reviewAll(); window.scrollTo(0, y); },
   revq: () => { F = QUICK(); keepF = true; location.hash = 'revisar'; },
   reva: () => { F = ALL(); keepF = true; location.hash = 'revisar'; },
-  sarea: k => { sumArea = k; summaries(); },
   errtag: arg => { const [id, k] = arg.split('|'); ST.study.err[id] = ST.study.err[id] === k ? undefined : k; if (!ST.study.err[id]) delete ST.study.err[id]; saveStudy();
     document.querySelectorAll(`[data-act="errtag"][data-arg^="${CSS.escape(id)}|"]`).forEach(b => b.classList.toggle('on', b.dataset.arg === id + '|' + ST.study.err[id])); },
   report: (id, el) => { const box = document.createElement('div'); box.className = 'card'; box.style.marginTop = '8px'; box.innerHTML = `<label>¿Qué está mal? (clave, enunciado, explicación…)</label><textarea rows="3" maxlength="600"></textarea><div class="nav"><button class="pri">Enviar reporte</button></div>`;
     el.replaceWith(box); box.querySelector('textarea').focus();
     box.querySelector('button').onclick = async () => { const note = box.querySelector('textarea').value.trim(); ST.study.reports[id] = { ts: Date.now(), note }; saveStudy(); try { await store.report(id, note); } catch (e) {} box.outerHTML = '<span class="small mut">Reportada ✓ Gracias.</span>'; }; },
-  savePlan: () => { const b = Math.max(1, Math.min(10, parseInt($('#pb').value) || 4)), s = Math.max(5, Math.min(100, parseInt($('#ps').value) || 40)); ST.study.plan = { blocks: b, size: s }; saveStudy(); toast('Plan guardado'); },
+  savePlan: () => { const b = Math.max(1, Math.min(10, parseInt($('#pb').value) || 4)), s = Math.max(5, Math.min(100, parseInt($('#ps').value) || 40)); ST.study.plan = { ...ST.study.plan, blocks: b, size: s }; saveStudy(); toast('Plan guardado'); },
   backup: () => backup(),
   newpw: async () => { const v = $('#np').value; try { await store.updatePassword(v); toast('Contraseña actualizada'); $('#np').value = ''; } catch (e) { toast(e.message); } },
 };

@@ -104,3 +104,28 @@ table.tb{border-collapse:collapse;width:100%;font-size:14px}table.tb td,table.tb
 .tourbox{max-width:520px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .tourb{line-height:1.55}.tourl{margin:0;padding-left:20px}.tourl li{margin:4px 0}
 .tipc p{font-size:15.5px}
+/* Practicar por tema */
+button.lnk{border:0;background:none;color:var(--acc2);padding:4px 6px;min-height:32px;font-size:14px;cursor:pointer}
+button.lnk:disabled{color:var(--mut);opacity:.6;cursor:default}
+.chip .cnt{opacity:.7;font-size:12.5px;margin-left:4px}
+.plist{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.pa{border:1px solid var(--line);border-radius:12px;padding:4px 6px}
+.pa.dis{opacity:.75}
+.pah{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+button.ckb{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;border:0;background:none;padding:8px 6px;min-height:40px;font-size:15px;color:var(--ink);cursor:pointer;border-radius:8px}
+button.ckb:hover:not(:disabled){background:var(--bg2)}
+button.ckb:disabled{cursor:default;color:var(--mut)}
+button.ckb .pn{flex:1;min-width:0}
+button.ckb .cnt{color:var(--mut);font-size:13.5px;font-variant-numeric:tabular-nums}
+button.ckb .lk{color:var(--mut);font-size:12.5px;white-space:nowrap}
+.pah button.ckb .pn{font-weight:600}
+.ptl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:2px;border-top:1px solid var(--line);margin-top:2px;padding:4px 0 2px 18px}
+button.ckb.pt{font-size:14.5px;min-height:36px;padding:6px}
+i.ck{flex:none;width:18px;height:18px;border:2px solid var(--mut);border-radius:5px;display:inline-grid;place-items:center;font-style:normal}
+i.ck.on{background:var(--acc2);border-color:var(--acc2)}
+i.ck.on::after{content:"";width:5px;height:9px;border:solid var(--bg);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+i.ck.part{border-color:var(--acc2)}
+i.ck.part::after{content:"";width:8px;height:2px;background:var(--acc2)}
+i.ck.off{opacity:.4}
+.pbar{position:sticky;bottom:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--bg);border-top:1px solid var(--line);padding:12px 2px;margin-top:16px;z-index:3}
+.warnt{color:var(--warn)}

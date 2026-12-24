@@ -88,3 +88,9 @@ Detalles:
 Quien abre la web sin sesión entra directo en **modo prueba**: resuelve las preguntas de muestra (las marcadas como gratis, siempre las mismas para todos) y ve su corrección completa; su avance se guarda en ese navegador. Arriba tiene **Entrar** y **Crear cuenta**; si crea su cuenta o entra, ese avance se suma a su cuenta. Para pagar sí tiene que crear cuenta.
 
 Para activarlo: Supabase → **SQL Editor** → pega todo `supabase/prueba_sin_cuenta.sql` → **Run**. Ese SQL solo deja que alguien sin cuenta lea las preguntas y resúmenes marcados como gratis (y la lista de simulacros con candado); el resto del banco, el progreso y los pagos siguen cerrados. Ya viene también en `schema.sql`.
+
+## 9. Practicar por tema
+
+En el menú **Por tema** (y en una tarjeta del Inicio) cada persona arma su propio bloque, como el "Create Test" de UWorld: elige áreas y temas (varios a la vez), filtra por no vistas, incorrectas, marcadas o dudadas/adivinadas (también varias), decide cuántas preguntas (hasta 100) y el modo (estudio, o examen con o sin tiempo). Solo usa el banco, no los simulacros. El Bloque estándar sigue siendo lo recomendado en el Inicio.
+
+En la versión gratis y en el modo prueba se ve el banco completo, pero solo se puede practicar con las preguntas de muestra; el resto aparece con candado. Esos números salen de `js/catalog.js` (solo títulos de temas y cuántas preguntas hay en cada uno, sin preguntas). Si cambias o activas preguntas, vuelve a generarlo con `python3 tools/catalogo.py` (necesita `data/questions.json`, que no se sube a GitHub) y súbelo.
