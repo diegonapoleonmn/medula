@@ -186,7 +186,8 @@ function withGuest(b) {
   const G = () => !!(b.user && b.user.guest);
   b.guest = false;
   b.startGuest = () => { lsSet('guestmode', 1); b.guest = true; b.user = { id: 'guest', email: '', guest: true }; return b.user; };
-  b.init = async () => { const u = await real.init(); if (!u && lsGet('guestmode', 0)) b.startGuest(); return b.user; };
+  // Sin sesión se entra directo en modo prueba (no hay pantalla de login obligatoria)
+  b.init = async () => { const u = await real.init(); if (!u) b.startGuest(); return b.user; };
   b.getAccess = async () => G() ? { required: true, paid: false, until: null } : real.getAccess();
   b.loadDocs = async () => {
     if (G()) return lsGet(GUEST_DOCS, {});
@@ -207,7 +208,7 @@ function withGuest(b) {
   const leave = u => { if (u && u.id && !u.guest) { b.guest = false; lsDel('guestmode'); } return u; };
   b.signIn = async (...a) => leave(await real.signIn(...a));
   b.signUp = async (...a) => { const r = await real.signUp(...a); leave(r && r.user); return r; };
-  b.signOut = async () => { if (G()) { b.user = null; b.guest = false; lsDel('guestmode'); return; } return real.signOut(); };
+  b.signOut = async () => { if (!G()) await real.signOut(); b.startGuest(); };
   return b;
 }
 

@@ -68,7 +68,7 @@ function shell() {
       : store.user && DATA && locked() ? `<div class="freebar">Versión gratis: ${DATA.items.length} preguntas de muestra. <a href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a></div>` : '') +
     (store.status === 'error' ? '<div class="syncerr">No se pudo guardar en la nube. Se reintenta solo; tu avance queda guardado en este navegador.</div>' : '');
   const h = location.hash.slice(1) || 'inicio';
-  const items = store.user && DATA ? [['inicio', 'Inicio'], ['historial', 'Historial'], ['simulacros', 'Simulacros'], ['resumenes', 'Resúmenes'], ...(isGuest() ? [['registro', 'Crear cuenta']] : [['ajustes', 'Ajustes']]), ...(locked() ? [['comprar', 'Desbloquear']] : [])] : [];
+  const items = store.user && DATA ? [['inicio', 'Inicio'], ['historial', 'Historial'], ['simulacros', 'Simulacros'], ['resumenes', 'Resúmenes'], ...(isGuest() ? [['login', 'Entrar'], ['registro', 'Crear cuenta']] : [['ajustes', 'Ajustes']]), ...(locked() ? [['comprar', 'Desbloquear']] : [])] : [];
   $('#menu').innerHTML = items.map(([k, t]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${t}</a>`).join('');
 }
 
@@ -533,7 +533,7 @@ const ACT = {
       throw new Error('Mercado Pago no devolvió el enlace de pago.');
     } catch (e) { if (er) er.textContent = (e && e.message) || 'No se pudo iniciar el pago. Vuelve a intentar.'; b.disabled = false; }
   },
-  logout: async () => { leaveRunning('logout'); await store.signOut(); ST = null; DATA = null; sess = null; location.hash = 'login'; boot(); },
+  logout: async () => { leaveRunning('logout'); await store.signOut(); resetAll(); await goHome(); },   // al salir queda en modo prueba
   resumeA: id => resumeA(id),
   pickA: l => { const it = sess.list[sess.i]; sess.ans[it.id] = sess.ans[it.id] === l ? undefined : l; if (!sess.ans[it.id]) delete sess.ans[it.id]; saveSess(packA()); renderA(); },
   confA: k => { const it = sess.list[sess.i]; sess.conf[it.id] = k; saveSess(packA()); renderA(); },
