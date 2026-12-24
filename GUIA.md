@@ -83,6 +83,8 @@ Detalles:
 - Las generadas solo las ve el usuario que las originó. Las que se reportan llegan a la tabla `reports` con un id que empieza con `g-`.
 - Si la API falla (sin saldo, clave mala), la función se detiene y la web sigue sin generadas. Revisa los registros en **Edge Functions** → `generar` → **Logs**.
 
+**Pendiente al activar la IA (importante, ya se promete en el recorrido):** los repasos deben llegar como **pregunta hermana** generada (mismo concepto, otro caso) en lugar de repetir la pregunta ya vista. Hoy el Bloque estándar repite la misma pregunta como repaso. Antes de poner `AI_GEN = true` en `js/config.js` hay que implementar eso de verdad: al elegir un repaso, servir una hermana de esa pregunta que la persona aún no haya visto (y pedir una nueva si no hay), y contar su respuesta en la memoria de la pregunta original. Con `AI_GEN = true` el recorrido dice "nunca la misma pregunta" y la página de compra dice que el banco crece con preguntas nuevas.
+
 ## 8. Prueba gratis sin cuenta
 
 Quien abre la web sin sesión entra directo en **modo prueba**: resuelve las preguntas de muestra (las marcadas como gratis, siempre las mismas para todos) y ve su corrección completa; su avance se guarda en ese navegador. Arriba tiene **Entrar** y **Crear cuenta**; si crea su cuenta o entra, ese avance se suma a su cuenta. Para pagar sí tiene que crear cuenta.
