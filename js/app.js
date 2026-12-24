@@ -268,7 +268,7 @@ function home() {
     ${locked() ? `<div class="card" style="margin-top:18px;border-color:var(--acc2)"><strong>Estás en la versión gratis.</strong> <span class="mut">Tienes preguntas de muestra con su explicación completa. Desbloquea todas las preguntas del banco y los ${C.CATALOG.simulacros} simulacros basados en ENAM reales, ${esc(C.ACCESS_LABEL)}.</span><div class="nav"><a class="btn pri" href="#comprar">Desbloquear todo · ${esc(C.PRICE_LABEL)}</a></div></div>`
     : !base || base.status !== 'done' ? `<div class="card" style="margin-top:18px;border-color:var(--acc2)"><strong>Empieza por el Simulacro 1 (base).</strong> <span class="mut">Así la web aprende qué temas te cuestan.</span><div class="nav"><a class="btn pri" href="#sim-${BASE_SIM}">${base ? 'Continuar' : 'Hacer'} el Simulacro 1</a></div></div>` : ''}
     <div class="grid g3" style="margin-top:18px">
-      <div class="card"><div class="mut small">Banco respondido</div><div class="big">${seen}<span class="mut" style="font-size:20px">/${pool.length}</span></div></div>
+      <div class="card"><div class="mut small">Preguntas respondidas</div><div class="big">${seen}</div><div class="small mut">en bloques y prácticas</div></div>
       <div class="card"><div class="mut small">Aciertos (sin adivinar)</div><div class="big">${pct(ok, rs.length)}%</div><div class="small mut">${rs.length} respuestas en bloques</div></div>
       <div class="card"><div class="mut small">Repasos con más riesgo hoy</div><div class="big">${reps}</div><div class="small mut">preguntas vistas que es más probable que falles hoy</div></div>
     </div>
@@ -475,6 +475,9 @@ function practiceCard() {
   return `<div class="card" style="margin-top:18px"><div class="row" style="flex-wrap:wrap;gap:10px"><div style="flex:1;min-width:220px"><h3 style="margin:0">Practicar por tema</h3><p class="mut small" style="margin:4px 0 0">Arma tu propio bloque: elige áreas y temas, filtra (no vistas, incorrectas, marcadas…) y decide cuántas preguntas.</p></div>
     <div class="nav" style="margin:0">${op ? `<button data-act="resumeA" data-arg="${esc(op.id)}">Continuar práctica (${Object.keys(op.ans || {}).length}/${op.ids.length})</button>` : ''}<a class="btn" href="#practicar">Armar práctica</a></div></div></div>`;
 }
+// Sin números del banco: solo se avisa si hay menos preguntas de las pedidas
+const pMsg = (k, av) => k > av ? 'Con esta selección hay menos preguntas de las que pediste: tu práctica tendrá todas las que hay.' : 'Listo para armar tu práctica.';
+const pBtn = (k, av) => !av ? 'Crear práctica' : k > av ? 'Crear práctica con todas las que hay' : `Crear práctica · ${k} pregunta${k === 1 ? '' : 's'}`;
 function practice() {
   const { groups, cnt } = pGroups(), sel = new Set(P.sel), ids = pSelIds(groups), av = ids.length;
   const k = Math.max(1, Math.min(PMAX, P.n || 1)), take = Math.min(k, av), op = openP();
@@ -482,31 +485,30 @@ function practice() {
   const areaState = g => { const rs = g.rows.filter(r => r.have), on = rs.filter(r => sel.has(r.key)).length; return !rs.length ? 'off' : on === rs.length ? 'on' : on ? 'part' : ''; };
   const msg = !P.sel.length ? 'Elige al menos un área o un tema.'
     : !av ? 'Con este filtro no queda ninguna pregunta en lo que elegiste. Prueba con «Todas» o con otros temas.'
-    : k > av ? `Hay ${av} disponible${av === 1 ? '' : 's'} con esta selección, así que tu práctica tendrá ${av}.` : `${av} disponible${av === 1 ? '' : 's'} con esta selección.`;
+    : pMsg(k, av);
   const y = window.scrollY;
   app.innerHTML = `<div class="wrap narrow"><h1>Practicar por tema</h1>
     <p class="mut">Arma tu propio bloque con los temas que quieras reforzar. Para tu práctica diaria te recomendamos el <a href="#banco">Bloque estándar</a>, que ya elige por ti lo que más se pregunta y lo que más te cuesta.</p>
     ${op ? `<div class="card" style="border-color:var(--acc2);margin-top:12px"><strong>Tienes una práctica a medias.</strong> <span class="mut">${esc(op.title || '')} · ${Object.keys(op.ans || {}).length} de ${op.ids.length} respondidas.</span><div class="nav"><button class="pri" data-act="resumeA" data-arg="${esc(op.id)}">Continuar</button><button data-act="pend" data-arg="${esc(op.id)}">Terminarla y ver resultados</button></div></div>` : ''}
     ${locked() ? `<div class="card" style="margin-top:12px"><strong>🔒 Versión gratis.</strong> <span class="mut">Puedes armar prácticas con las preguntas de muestra. Los temas con candado se abren con el acceso completo.</span><div class="nav"><a class="btn" href="#${isGuest() ? 'registro' : 'comprar'}">${isGuest() ? 'Crear cuenta' : 'Desbloquear todo · ' + esc(C.PRICE_LABEL)}</a></div></div>` : ''}
     <div class="card" style="margin-top:14px"><h3>1. Qué preguntas</h3><p class="mut small" style="margin-top:0">Puedes elegir varias; se suman.</p>
-      <div class="tabs">${PST.map(([key, t]) => `<button class="chip ${P.st.includes(key) ? 'on' : ''}" data-act="pst" data-arg="${key}">${t} <span class="cnt">${cnt[key]}</span></button>`).join('')}</div></div>
+      <div class="tabs">${PST.map(([key, t]) => `<button class="chip ${P.st.includes(key) ? 'on' : ''}" data-act="pst" data-arg="${key}">${t}</button>`).join('')}</div></div>
     <div class="card" style="margin-top:14px"><div class="row"><h3 style="margin:0">2. Áreas y temas</h3><span class="sp"></span><button class="lnk" data-act="pall">Seleccionar todo</button><button class="lnk" data-act="pnone" ${P.sel.length ? '' : 'disabled'}>Limpiar</button></div>
-      <p class="mut small">Toca un área para elegirla entera, o abre sus temas. El número es cuántas preguntas hay con el filtro.</p>
+      <p class="mut small">Toca un área para elegirla entera, o abre sus temas. Los temas en gris no tienen preguntas con el filtro que elegiste.</p>
       ${anyHave ? '' : '<p class="mut">No hay preguntas del banco a tu alcance.</p>'}
-      <div class="plist">${groups.map(g => { const st = areaState(g), op2 = P.open.includes(g.area), lk = g.rows.reduce((a, r) => a + r.total - r.have, 0), all = g.rows.reduce((a, r) => a + r.ids.length, 0);
-        return `<div class="pa ${st === 'off' ? 'dis' : ''}"><div class="pah"><button class="ckb" data-act="parea" data-arg="${g.area}" ${st === 'off' ? 'disabled' : ''}>${ckI(st)}<span class="pn">${AREAS[g.area][0]}</span><span class="cnt">${all}</span>${lk ? '<span class="lk">🔒</span>' : ''}</button><button class="lnk" data-act="popen" data-arg="${g.area}" aria-expanded="${op2}">${op2 ? 'Ocultar' : 'Ver'} temas (${g.rows.length}) ${op2 ? '▴' : '▾'}</button></div>
-          ${op2 ? `<div class="ptl">${g.rows.map(r => `<button class="ckb pt ${r.have ? '' : 'dis'}" data-act="ptema" data-arg="${esc(r.key)}" ${r.have ? '' : 'disabled'}>${ckI(sel.has(r.key) ? 'on' : r.have ? '' : 'off')}<span class="pn">${esc(r.t || 'Otros temas')}</span><span class="cnt">${r.have ? r.ids.length : ''}</span>${r.total > r.have ? '<span class="lk">🔒</span>' : ''}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</div></div>
+      <div class="plist">${groups.map(g => { const st = areaState(g), op2 = P.open.includes(g.area), lk = g.rows.reduce((a, r) => a + r.total - r.have, 0), all = g.rows.reduce((a, r) => a + r.ids.length, 0), zt = 'title="Sin preguntas con este filtro"';
+        return `<div class="pa ${st === 'off' ? 'dis' : ''}"><div class="pah"><button class="ckb ${st !== 'off' && !all ? 'zero' : ''}" data-act="parea" data-arg="${g.area}" ${st === 'off' ? 'disabled' : ''} ${st !== 'off' && !all ? zt : ''}>${ckI(st)}<span class="pn">${AREAS[g.area][0]}</span>${lk ? '<span class="lk">🔒</span>' : ''}</button><button class="lnk" data-act="popen" data-arg="${g.area}" aria-expanded="${op2}">${op2 ? 'Ocultar' : 'Ver'} temas (${g.rows.length}) ${op2 ? '▴' : '▾'}</button></div>
+          ${op2 ? `<div class="ptl">${g.rows.map(r => `<button class="ckb pt ${r.have ? (r.ids.length ? '' : 'zero') : 'dis'}" data-act="ptema" data-arg="${esc(r.key)}" ${r.have ? (r.ids.length ? '' : zt) : 'disabled'}>${ckI(sel.has(r.key) ? 'on' : r.have ? '' : 'off')}<span class="pn">${esc(r.t || 'Otros temas')}</span>${r.total > r.have ? '<span class="lk">🔒</span>' : ''}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</div></div>
     <div class="card" style="margin-top:14px"><h3>3. Cuántas y cómo</h3>
       <div class="row" style="flex-wrap:wrap;gap:14px;align-items:flex-end"><div><label for="pn">Número de preguntas</label><input id="pn" type="number" min="1" max="${PMAX}" value="${k}" style="width:110px"></div>
       <div class="tabs" style="margin:0">${[['estudio', 'Modo estudio'], ['examen', 'Modo examen']].map(([m, t]) => `<button class="chip ${P.mode === m ? 'on' : ''}" data-act="pmode" data-arg="${m}">${t}</button>`).join('')}${P.mode === 'examen' ? `<button class="chip ${P.timed ? 'on' : ''}" data-act="ptimed">⏱ Con tiempo</button>` : ''}</div></div>
       <p class="small mut" style="margin:8px 0 0">${P.mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${P.timed ? ' con 1 minuto por pregunta' : ' sin tiempo'} y revisas al final.`}</p></div>
-    <div class="pbar"><span class="small ${av && P.sel.length ? 'mut' : 'warnt'}" id="pmsg">${msg}</span><span class="sp"></span><button class="pri" id="pgo" data-act="pstart" ${take ? '' : 'disabled'}>Crear práctica${take ? ' · ' + take + ' pregunta' + (take === 1 ? '' : 's') : ''}</button></div>
+    <div class="pbar"><span class="small ${av && P.sel.length ? 'mut' : 'warnt'}" id="pmsg">${msg}</span><span class="sp"></span><button class="pri" id="pgo" data-act="pstart" ${take ? '' : 'disabled'}>${pBtn(k, av)}</button></div>
   </div>`;
   window.scrollTo(0, y);
   const inp = $('#pn');
-  inp.oninput = () => { const v = parseInt(inp.value, 10); if (!(v > 0)) return; P.n = Math.min(PMAX, v); const t = Math.min(P.n, av);
-    $('#pgo').textContent = 'Crear práctica' + (t ? ' · ' + t + ' pregunta' + (t === 1 ? '' : 's') : '');
-    if (P.sel.length && av) $('#pmsg').textContent = P.n > av ? `Hay ${av} disponible${av === 1 ? '' : 's'} con esta selección, así que tu práctica tendrá ${av}.` : `${av} disponible${av === 1 ? '' : 's'} con esta selección.`; };
+  inp.oninput = () => { const v = parseInt(inp.value, 10); if (!(v > 0)) return; P.n = Math.min(PMAX, v);
+    $('#pgo').textContent = pBtn(P.n, av); if (P.sel.length && av) $('#pmsg').textContent = pMsg(P.n, av); };
   inp.onchange = () => { const v = parseInt(inp.value, 10); P.n = Math.max(1, Math.min(PMAX, v > 0 ? v : 20)); inp.value = P.n; inp.oninput(); };
 }
 function pTitle(groups) {
@@ -776,6 +778,6 @@ store.onStatus = () => shell();
 store.onAuthChange(ev => { if (ev === 'recovery') { location.hash = 'nueva-clave'; route(); } });
 
 // Para pruebas automáticas
-window.__clave = { get ST() { return ST; }, get sess() { return sess; }, get DATA() { return DATA; }, ACT, backup, restore, route, finishSim, finishA };
+window.__clave = { get ST() { return ST; }, get sess() { return sess; }, get DATA() { return DATA; }, pAvail: () => pSelIds(pGroups().groups).length, pCounts: () => pGroups().cnt, ACT, backup, restore, route, finishSim, finishA };
 
 store.init().then(boot).catch(e => { app.innerHTML = `<div class="wrap"><h2>No se pudo iniciar</h2><p class="mut">${esc(e.message)}</p><button data-act="reload">Reintentar</button></div>`; });
