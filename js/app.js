@@ -260,7 +260,8 @@ function planCard() {
   const st = ST.study, plan = st.plan, mode = plan.mode === 'estudio' ? 'estudio' : 'examen', goal = plan.blocks * plan.size, dt = doneToday(), oa = openA();
   const na = oa ? Object.keys(oa.ans || {}).length : 0;
   const modes = `<p class="small" style="margin:0 0 6px"><b>Modo</b></p><div class="tabs" style="margin:0 0 4px">${[['examen', 'Modo examen'], ['estudio', 'Modo estudio']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-act="setmode" data-arg="${k}">${t}</button>`).join('')}${mode === 'examen' ? `<button class="chip ${plan.timed !== false ? 'on' : ''}" data-act="settimed">⏱ Con tiempo</button>` : ''}</div>
-        <p class="small mut" style="margin:0 0 4px">${mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${plan.timed !== false ? ' con tiempo' : ' sin tiempo'} y revisas al final.`}</p>`;
+        <p class="small mut" style="margin:0 0 10px">${mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${plan.timed !== false ? ' con 1 minuto por pregunta' : ' sin tiempo'} y revisas al final.`}</p>
+        <p class="small" style="margin:0 0 6px"><b>Preguntas</b></p><div class="tabs" style="margin:0 0 4px">${[...new Set([10, 20, 40, 60, plan.size])].sort((a, b) => a - b).map(n => `<button class="chip ${plan.size === n ? 'on' : ''}" data-act="setsize" data-arg="${n}">${n}</button>`).join('')}</div>`;
   const open = !oa ? '' : newAsk
     ? `<div class="card" style="border-color:var(--warn);margin:4px 0 0"><strong>¿Empezar un bloque nuevo?</strong> <span class="mut small">El bloque actual se termina y se corrige con lo que respondiste (${na} de ${oa.ids.length}); las que no respondiste vuelven al banco.</span><div class="nav"><button class="pri" data-act="newAyes">Sí, empezar uno nuevo</button><button data-act="newAno">Cancelar</button></div></div>`
     : `<p class="small" style="margin:0 0 4px">Tienes un bloque ${oa.study ? 'en modo estudio' : 'en modo examen'} a medias: ${na} de ${oa.ids.length} respondidas.</p>`;
@@ -742,6 +743,7 @@ const ACT = {
   finA: () => { aConfirm = true; renderA(); },
   revealA: () => { const it = sess.list[sess.i]; if (!sess.ans[it.id]) return; trackTime(); sess.rev[it.id] = true; saveSess(packA()); renderA(); },
   setmode: k => { ST.study.plan.mode = k === 'estudio' ? 'estudio' : 'examen'; saveStudy(); rerender(); },
+  setsize: n => { ST.study.plan.size = Math.max(5, Math.min(100, parseInt(n, 10) || 40)); saveStudy(); rerender(); },
   settimed: () => { ST.study.plan.timed = ST.study.plan.timed === false; saveStudy(); rerender(); },
   tour: () => openTour(0),
   tourGo: k => openTour(Number(k)),
