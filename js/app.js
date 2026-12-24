@@ -261,11 +261,11 @@ function planCard() {
   const na = oa ? Object.keys(oa.ans || {}).length : 0;
   const modes = `<p class="small" style="margin:0 0 6px"><b>Modo</b></p><div class="tabs" style="margin:0 0 4px">${[['examen', 'Modo examen'], ['estudio', 'Modo estudio']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-act="setmode" data-arg="${k}">${t}</button>`).join('')}${mode === 'examen' ? `<button class="chip ${plan.timed !== false ? 'on' : ''}" data-act="settimed">⏱ Con tiempo</button>` : ''}</div>
         <p class="small mut" style="margin:0 0 10px">${mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${plan.timed !== false ? ' con 1 minuto por pregunta' : ' sin tiempo'} y revisas al final.`}</p>
-        <p class="small" style="margin:0 0 6px"><b>Preguntas</b></p><div class="tabs" style="margin:0 0 4px">${[...new Set([10, 20, 40, 60, plan.size])].sort((a, b) => a - b).map(n => `<button class="chip ${plan.size === n ? 'on' : ''}" data-act="setsize" data-arg="${n}">${n}</button>`).join('')}</div>`;
+        <label for="bs" class="small" style="margin:0 0 6px;display:block"><b>Número de preguntas</b> <span class="mut">(de 5 a 100)</span></label><input id="bs" type="number" inputmode="numeric" min="5" max="100" value="${plan.size}" style="width:110px;margin-bottom:4px">`;
   const open = !oa ? '' : newAsk
     ? `<div class="card" style="border-color:var(--warn);margin:4px 0 0"><strong>¿Empezar un bloque nuevo?</strong> <span class="mut small">El bloque actual se termina y se corrige con lo que respondiste (${na} de ${oa.ids.length}); las que no respondiste vuelven al banco.</span><div class="nav"><button class="pri" data-act="newAyes">Sí, empezar uno nuevo</button><button data-act="newAno">Cancelar</button></div></div>`
     : `<p class="small" style="margin:0 0 4px">Tienes un bloque ${oa.study ? 'en modo estudio' : 'en modo examen'} a medias: ${na} de ${oa.ids.length} respondidas.</p>`;
-  const btns = oa ? (newAsk ? '' : `<button class="pri" data-act="resumeA" data-arg="${esc(oa.id)}">Continuar el bloque actual</button><button data-act="newA">Empezar uno nuevo</button>`) : `<a class="btn pri" href="#bloque-a">Empezar Bloque estándar · ${plan.size} preguntas</a>`;
+  const btns = oa ? (newAsk ? '' : `<button class="pri" data-act="resumeA" data-arg="${esc(oa.id)}">Continuar el bloque actual</button><button data-act="newA">Empezar uno nuevo</button>`) : `<a class="btn pri" id="bsgo" href="#bloque-a">Empezar Bloque estándar · ${plan.size} preguntas</a>`;
   return `<div class="card"><h3>Bloque estándar <span class="pill ok">Recomendado</span></h3><p class="mut small" style="margin:4px 0 0">Elige por ti: primero lo que más se pregunta, luego lo que más riesgo tienes de fallar, más tus repasos.</p><p class="mut small">Plan de hoy: ${plan.blocks} bloque${plan.blocks === 1 ? '' : 's'} de ${plan.size} preguntas · llevas ${dt} de ${goal}</p>
         <div class="bar" style="margin:8px 0 14px"><i style="width:${Math.min(100, pct(dt, goal))}%"></i></div>
         ${oa ? open : modes}
@@ -743,7 +743,6 @@ const ACT = {
   finA: () => { aConfirm = true; renderA(); },
   revealA: () => { const it = sess.list[sess.i]; if (!sess.ans[it.id]) return; trackTime(); sess.rev[it.id] = true; saveSess(packA()); renderA(); },
   setmode: k => { ST.study.plan.mode = k === 'estudio' ? 'estudio' : 'examen'; saveStudy(); rerender(); },
-  setsize: n => { ST.study.plan.size = Math.max(5, Math.min(100, parseInt(n, 10) || 40)); saveStudy(); rerender(); },
   settimed: () => { ST.study.plan.timed = ST.study.plan.timed === false; saveStudy(); rerender(); },
   tour: () => openTour(0),
   tourGo: k => openTour(Number(k)),
@@ -811,6 +810,11 @@ document.addEventListener('keydown', e => {
   if (k === 'arrowright') { e.preventDefault(); (inA ? ACT.movA : ACT.movS)(1); }
   if (k === 'arrowleft') { e.preventDefault(); (inA ? ACT.movA : ACT.movS)(-1); }
 });
+// Número de preguntas del Bloque estándar: se escribe (5 a 100) y se recuerda
+document.addEventListener('input', e => { if (e.target.id !== 'bs' || !ST) return; const v = parseInt(e.target.value, 10); if (!(v >= 5 && v <= 100)) return;
+  ST.study.plan.size = v; const b = $('#bsgo'); if (b) b.textContent = `Empezar Bloque estándar · ${v} preguntas`; });
+document.addEventListener('change', e => { if (e.target.id !== 'bs' || !ST) return; const v = parseInt(e.target.value, 10);
+  ST.study.plan.size = Math.max(5, Math.min(100, v > 0 ? v : ST.study.plan.size || 40)); saveStudy(); rerender(); });
 window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', () => { if (sess && sess.mode === 'A' && !sess.done) saveSess(packA()); const id = simId(); if (id && ST && ST.attempts[id]) { if (ST.attempts[id].status === 'running') ST.attempts[id].status = 'paused'; saveAttempt(id); } store.flush(); });
 store.onStatus = () => shell();
