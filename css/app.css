@@ -131,3 +131,4 @@ i.ck.off{opacity:.4}
 .warnt{color:var(--warn)}
 button.ckb.zero{color:var(--mut)}
 button.ckb.zero i.ck:not(.on){opacity:.5}
+button.danger{border-color:var(--bad);color:var(--bad)}

@@ -9,7 +9,7 @@ const CONF = [['s', 'Seguro'], ['d', 'Dudo'], ['g', 'Adiviné']];
 const ERR = [['k', 'No sabía'], ['r', 'Leí mal']];   // "Leí mal" no cuenta para el modelo de riesgo (ver engine.trainingRows)
 const SEC = [['d', 'Definición'], ['c', 'Clínica'], ['dx', 'Diagnóstico'], ['m', 'Manejo']];
 const L = 'ABCD';
-const ZONES = [[0.7501, 'Muy fácil', 'Más de 75%: encuentras pocos vacíos. El banco te pondrá preguntas más difíciles.'], [0.70, 'Zona ideal', 'Entre 70 y 75%: cuesta lo justo para encontrar lo que te falta.'], [0, 'Exigente', 'Menos de 70%: muy duro. Revisa tus errores y los resúmenes.']];
+const ZONES = [[0.8001, 'Muy fácil', 'Más de 80%: ya dominas buena parte de esto. Más alto no siempre es mejor; sigue con el Bloque estándar, que prioriza lo que más te cuesta.'], [0.70, 'Zona ideal', 'Entre 70 y 80%: cuesta lo justo para encontrar lo que te falta.'], [0, 'Exigente', 'Menos de 70%: está costando. Revisa tus errores con calma; esas preguntas volverán como repaso.']];
 const zoneOf = p => ZONES.find(z => p >= z[0]);
 // Tips de estudio con evidencia (rotan en el Inicio)
 const TIPS = [
@@ -57,12 +57,13 @@ const fday = ts => new Date(ts).toLocaleDateString('es-PE', { day: 'numeric', mo
 // Mercado Pago vuelve a la web con ?pago=1&payment_id=...&status=...
 { const q = new URLSearchParams(location.search); if (q.has('pago')) { PAYRET = { id: q.get('order_id') || q.get('payment_id') || q.get('collection_id') || '', status: q.get('status') || q.get('collection_status') || '' }; window.history.replaceState(null, '', location.pathname + '#pago'); } }
 
-const blank = () => ({ study: { resp: {}, rep: {}, reports: {}, err: {}, plan: { blocks: 4, size: 40 } }, attempts: {}, sessions: {} });
+const blank = () => ({ study: { resp: {}, rep: {}, reports: {}, err: {}, plan: { blocks: 2, size: 40 } }, attempts: {}, sessions: {} });
 function fromDocs(docs) {
   const s = blank();
   if (docs.study) s.study = Object.assign(s.study, docs.study);
   for (const k of ['resp', 'rep', 'reports', 'err']) s.study[k] = s.study[k] || {};
-  s.study.plan = Object.assign({ blocks: 4, size: 40 }, s.study.plan || {});
+  s.study.plan = Object.assign({ blocks: 2, size: 40 }, s.study.plan || {});
+  if (s.study.plan.blocks === 4 && !s.study.plan.custom) s.study.plan.blocks = 2;   // el default antiguo era 4; si nunca lo cambiaste pasa a 2
   for (const [k, v] of Object.entries(docs)) {
     if (k.startsWith('attempt:')) s.attempts[k.slice(8)] = v;
     if (k.startsWith('session:')) s.sessions[k.slice(8)] = v;
@@ -110,7 +111,7 @@ function authView(kind) {
       : `<div class="guestbox"><p class="small mut" style="margin:0">¿Solo quieres ver cómo es? Resuelve las preguntas de muestra sin registrarte.</p><div class="nav" style="margin-top:8px"><button data-act="guest">Probar gratis sin cuenta</button></div></div>`) : '');
   const tabs = kind === 'login' || kind === 'registro' ? `<div class="tabs" style="margin:0 0 12px">${[['login', 'Entrar'], ['registro', 'Crear cuenta']].map(([k, n]) => `<a class="btn ${kind === k ? 'pri' : ''}" href="#${k}">${n}</a>`).join('')}</div>` : '';
   app.innerHTML = `<div class="wrap"><div class="auth card">${tabs}<h2>${t}</h2>
-    <p class="mut small">${kind === 'olvide' ? 'Te enviaremos un enlace a tu correo para crear una contraseña nueva.' : `${esc(C.BRAND)}: banco de preguntas del ${C.EXAM_LABEL} con simulacros y diario de errores.`}${store.mode === 'demo' && kind !== 'olvide' ? ' En modo demo cualquier correo y contraseña sirven.' : ''}</p>
+    <p class="mut small">${kind === 'olvide' ? 'Te enviaremos un enlace a tu correo para crear una contraseña nueva.' : `${esc(C.BRAND)}: banco de preguntas del ${C.EXAM_LABEL} con explicaciones, simulacros con tiempo y repasos que se adaptan a ti.`}${store.mode === 'demo' && kind !== 'olvide' ? ' En modo demo cualquier correo y contraseña sirven.' : ''}</p>
     <form id="authf">${email}${pw}<div class="nav"><button class="pri" type="submit">${btn}</button></div></form>
     <p class="err" id="aerr">${esc(authMsg)}</p>${links}</div></div>`;
   authMsg = '';
@@ -142,7 +143,7 @@ async function boot() {
       DATA.items = DATA.items.filter(i => !i.hidden);   // preguntas ocultas (clave por verificar) no salen en ningún modo
       BY = new Map(DATA.items.map(i => [i.id, i]));
       DATA.sims = DATA.sims.filter(sm => !/extra/i.test((sm.role || '') + ' ' + (sm.title || '')));   // solo los 4 simulacros
-      for (const sm of DATA.sims) { sm.items = sm.items.filter(id => BY.has(id)); sm.n = sm.items.length; sm.minutes = sm.n; sm.name = simName(sm); } SIMS = new Map(DATA.sims.map(s => [s.id, s])); TEMA = new Map(DATA.temas.map(t => [t.id, t]));
+      for (const sm of DATA.sims) { sm.total = sm.items.length; sm.items = sm.items.filter(id => BY.has(id)); sm.n = sm.items.length; sm.minutes = sm.n; sm.name = simName(sm); } SIMS = new Map(DATA.sims.map(s => [s.id, s])); TEMA = new Map(DATA.temas.map(t => [t.id, t]));
       ENG = new Engine(DATA.items);
       await loadGen();
     } catch (e) { DATA = null; app.innerHTML = `<div class="wrap"><h2>No se pudieron cargar las preguntas</h2><p class="mut">${esc(e.message)}</p><button data-act="reload">Reintentar</button></div>`; return; }
@@ -159,7 +160,7 @@ function leaveRunning(next) {
   if (sess && sess.mode === 'A' && !sess.done && next !== 'bloque-a') { saveSess(packA()); sess = null; }
   const m = /^sim-(.+)$/.exec(curView || '');
   if (m && next !== curView) { const a = ST && ST.attempts[m[1]]; if (a && a.status === 'running') { a.status = 'paused'; saveAttempt(m[1]); } }
-  clearInterval(tick); tick = null; simConfirm = false; aConfirm = false; if (next !== 'pago') { clearTimeout(payPoll); payPoll = null; }
+  clearInterval(tick); tick = null; simConfirm = false; aConfirm = false; newAsk = false; if (next !== 'pago') { clearTimeout(payPoll); payPoll = null; }
 }
 let curView = null;
 function route() {
@@ -250,13 +251,20 @@ function areaBars(rows) {
 }
 const openA = () => Object.values(ST.sessions).filter(x => x.mode === 'A' && x.open && !x.custom).sort((a, b) => b.start - a.start)[0];
 function doneToday() { const t = today(); let n = 0; for (const x of Object.values(ST.sessions)) if (x.mode === 'A') { if (!x.open && x.end && dayOf(x.end) === t) n += (x.items || []).length; if (x.open && dayOf(x.start) === t) n += Object.keys(x.ans || {}).length; } return n; }
+let newAsk = false;   // confirmación para empezar un bloque nuevo cuando hay uno a medias
 function planCard() {
   const st = ST.study, plan = st.plan, mode = plan.mode === 'estudio' ? 'estudio' : 'examen', goal = plan.blocks * plan.size, dt = doneToday(), oa = openA();
-  return `<div class="card"><h3>Bloque estándar <span class="pill ok">Recomendado</span></h3><p class="mut small" style="margin:4px 0 0">Elige por ti: primero lo que más se pregunta, luego lo que más riesgo tienes de fallar, más tus repasos.</p><p class="mut small">Plan de hoy: ${plan.blocks} bloques de ${plan.size} preguntas · llevas ${dt} de ${goal}</p>
+  const na = oa ? Object.keys(oa.ans || {}).length : 0;
+  const modes = `<p class="small" style="margin:0 0 6px"><b>Modo</b></p><div class="tabs" style="margin:0 0 4px">${[['examen', 'Modo examen'], ['estudio', 'Modo estudio']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-act="setmode" data-arg="${k}">${t}</button>`).join('')}${mode === 'examen' ? `<button class="chip ${plan.timed !== false ? 'on' : ''}" data-act="settimed">⏱ Con tiempo</button>` : ''}</div>
+        <p class="small mut" style="margin:0 0 4px">${mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${plan.timed !== false ? ' con tiempo' : ' sin tiempo'} y revisas al final.`}</p>`;
+  const open = !oa ? '' : newAsk
+    ? `<div class="card" style="border-color:var(--warn);margin:4px 0 0"><strong>¿Empezar un bloque nuevo?</strong> <span class="mut small">El bloque actual se termina y se corrige con lo que respondiste (${na} de ${oa.ids.length}); las que no respondiste vuelven al banco.</span><div class="nav"><button class="pri" data-act="newAyes">Sí, empezar uno nuevo</button><button data-act="newAno">Cancelar</button></div></div>`
+    : `<p class="small" style="margin:0 0 4px">Tienes un bloque ${oa.study ? 'en modo estudio' : 'en modo examen'} a medias: ${na} de ${oa.ids.length} respondidas.</p>`;
+  const btns = oa ? (newAsk ? '' : `<button class="pri" data-act="resumeA" data-arg="${esc(oa.id)}">Continuar el bloque actual</button><button data-act="newA">Empezar uno nuevo</button>`) : `<a class="btn pri" href="#bloque-a">Empezar Bloque estándar · ${plan.size} preguntas</a>`;
+  return `<div class="card"><h3>Bloque estándar <span class="pill ok">Recomendado</span></h3><p class="mut small" style="margin:4px 0 0">Elige por ti: primero lo que más se pregunta, luego lo que más riesgo tienes de fallar, más tus repasos.</p><p class="mut small">Plan de hoy: ${plan.blocks} bloque${plan.blocks === 1 ? '' : 's'} de ${plan.size} preguntas · llevas ${dt} de ${goal}</p>
         <div class="bar" style="margin:8px 0 14px"><i style="width:${Math.min(100, pct(dt, goal))}%"></i></div>
-        ${oa ? '' : `<div class="tabs" style="margin:0 0 4px">${[['examen', 'Modo examen'], ['estudio', 'Modo estudio']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-act="setmode" data-arg="${k}">${t}</button>`).join('')}${mode === 'examen' ? `<button class="chip ${plan.timed !== false ? 'on' : ''}" data-act="settimed">⏱ Con tiempo</button>` : ''}</div>
-        <p class="small mut" style="margin:0 0 4px">${mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${plan.timed !== false ? ' con tiempo' : ''} y revisas al final.`}</p>`}
-        <div class="nav">${oa ? `<button class="pri" data-act="resumeA" data-arg="${esc(oa.id)}">Continuar Bloque estándar (${Object.keys(oa.ans || {}).length}/${oa.ids.length})</button>` : `<a class="btn pri" href="#bloque-a">Empezar Bloque estándar · ${plan.size} preguntas</a>`}${isGuest() ? '' : '<a class="btn" href="#ajustes">Cambiar plan</a>'}</div></div>`;
+        ${oa ? open : modes}
+        ${btns || isGuest() ? `<div class="nav">${btns}${isGuest() || newAsk ? '' : '<a class="btn" href="#ajustes">Cambiar plan</a>'}</div>` : ''}</div>`;
 }
 function home() {
   refreshGen();
@@ -273,7 +281,7 @@ function home() {
     : !base || base.status !== 'done' ? `<div class="card" style="margin-top:18px;border-color:var(--acc2)"><strong>Empieza por el Simulacro 1 (base).</strong> <span class="mut">Así la web aprende qué temas te cuestan.</span><div class="nav"><a class="btn pri" href="#sim-${BASE_SIM}">${base ? 'Continuar' : 'Hacer'} el Simulacro 1</a></div></div>` : ''}
     <div class="grid g3" style="margin-top:18px">
       <div class="card"><div class="mut small">Preguntas respondidas</div><div class="big">${seen}</div><div class="small mut">en bloques y prácticas</div></div>
-      <div class="card"><div class="mut small">Aciertos (sin adivinar)</div><div class="big">${pct(ok, rs.length)}%</div><div class="small mut">${rs.length} respuestas en bloques</div></div>
+      <div class="card"><div class="mut small">Aciertos (sin adivinar)</div><div class="big">${rs.length ? pct(ok, rs.length) + '%' : '—'}</div><div class="small mut">Lo ideal es 70–80%: más alto no siempre es mejor, significa que ya dominas esas preguntas.</div></div>
       <div class="card"><div class="mut small">Repasos con más riesgo hoy</div><div class="big">${reps}</div><div class="small mut">preguntas vistas que es más probable que falles hoy</div></div>
     </div>
     <div class="grid g2" style="margin-top:18px">
@@ -288,7 +296,7 @@ function home() {
   if (!localStorage.getItem(TOUR_KEY)) openTour(0);
 }
 function simLine(s) {
-  if (locked()) return `<div class="li"><div><div class="t">🔒 ${esc(s.name)}</div><div class="small mut">${s.n} preguntas</div></div><span class="sp"></span><a class="btn" href="#comprar">Desbloquear</a></div>`;
+  if (locked()) return `<div class="li"><div><div class="t">🔒 ${esc(s.name)}</div><div class="small mut">${s.total || 180} preguntas con tiempo</div></div><span class="sp"></span><a class="btn" href="#comprar">Desbloquear</a></div>`;
   const a = ST.attempts[s.id]; const st = !a ? '' : a.status === 'done' ? `<span class="pill ok">nota ${(a.score.c * 20 / a.score.n).toFixed(1)}</span>` : '<span class="pill warn">en pausa</span>';
   return `<div class="li"><div><div class="t">${esc(s.name)}</div><div class="small mut">${s.n} preguntas</div></div><span class="sp"></span>${st}<a class="btn" href="#${a && a.status === 'done' ? 'resultado-' : 'sim-'}${esc(s.id)}">${!a ? 'Hacer' : a.status === 'done' ? 'Ver' : 'Continuar'}</a></div>`;
 }
@@ -618,10 +626,11 @@ function reviewAll() {
 /* ---------- resúmenes ---------- */
 function history() {
   const ses = Object.values(ST.sessions).filter(x => x.mode === 'A').sort((a, b) => b.start - a.start);
-  const sims = DATA.sims.filter(s => ST.attempts[s.id] && ST.attempts[s.id].status === 'done');
+  const sims = DATA.sims.filter(s => ST.attempts[s.id] && ST.attempts[s.id].status === 'done'), part = DATA.sims.filter(s => ST.attempts[s.id] && ST.attempts[s.id].status && ST.attempts[s.id].status !== 'done');
   app.innerHTML = `<div class="wrap narrow"><h1>Historial</h1>
     <div class="nav"><button class="pri" data-act="revq">Revisar incorrectas y adivinadas</button><button data-act="reva">Todas mis preguntas</button></div>
-    <h3 style="margin-top:18px">Simulacros</h3><div class="list" style="margin-top:8px">${sims.map(s => { const a = ST.attempts[s.id]; return `<div class="li"><div><div class="t">${esc(s.name)}</div><div class="small mut">${fdate(a.finishedAt)} · ${a.score.c}/${a.score.n}</div></div><span class="sp"></span><span class="pill ok">nota ${(a.score.c * 20 / a.score.n).toFixed(1)}</span><a class="btn" href="#resultado-${esc(s.id)}">Ver</a></div>`; }).join('') || '<p class="mut small">Aún no terminas ningún simulacro.</p>'}</div>
+    <h3 style="margin-top:18px">Simulacros</h3><div class="list" style="margin-top:8px">${part.map(s => { const a = ST.attempts[s.id], n = Object.keys(a.answers || {}).length;
+      return `<div class="li"><div><div class="t">${esc(s.name)}</div><div class="small mut">en pausa · ${n} de ${s.n} respondidas · quedan ${fmt(a.left)}</div></div><span class="sp"></span><span class="pill warn">en pausa</span><a class="btn pri" href="#sim-${esc(s.id)}">Continuar</a><button data-act="simEndH" data-arg="${esc(s.id)}">Terminar y ver resultados</button></div>`; }).join('')}${sims.map(s => { const a = ST.attempts[s.id]; return `<div class="li"><div><div class="t">${esc(s.name)}</div><div class="small mut">${fdate(a.finishedAt)} · ${a.score.c}/${a.score.n}</div></div><span class="sp"></span><span class="pill ok">nota ${(a.score.c * 20 / a.score.n).toFixed(1)}</span><a class="btn" href="#resultado-${esc(s.id)}">Ver</a></div>`; }).join('') || (part.length ? '' : '<p class="mut small">Aún no empiezas ningún simulacro.</p>')}</div>
     <h3 style="margin-top:22px">Bloques</h3><div class="list" style="margin-top:8px">${ses.map(x => { const n = (x.items || []).length, c = (x.items || []).filter(i => i.ok).length;
       return `<div class="li"><div><div class="t">${esc(sessName(x, true))}${x.study ? ' · estudio' : ''} · ${fdate(x.start)}</div><div class="small mut">${x.open ? `en curso · ${Object.keys(x.ans || {}).length} de ${x.ids.length}` : `${c} de ${n} correctas${n ? ' · ' + pct(c, n) + '%' : ''}`}</div></div><span class="sp"></span>${x.open ? `<button data-act="resumeA" data-arg="${esc(x.id)}">Continuar</button>` : `<a class="btn" href="#sesion-${esc(x.id)}">Ver</a>`}</div>`; }).join('') || '<p class="mut small">Aún no haces bloques.</p>'}</div></div>`;
 }
@@ -736,6 +745,12 @@ const ACT = {
   simFin: id => { simConfirm = true; renderSim(id); },
   simFinNo: () => { simConfirm = false; renderSim(simId()); },
   simFinYes: id => finishSim(id),
+  newA: () => { newAsk = true; rerender(); },
+  newAno: () => { newAsk = false; rerender(); },
+  newAyes: () => { newAsk = false; const oa = openA(); if (oa) { const keep = sess; sess = sessFrom(oa); if (sess) finishA(false); else { oa.open = false; saveSess(oa); } sess = keep; toast('Guardamos el bloque anterior en tu Historial. Elige el modo y empieza.'); } rerender(); },
+  simEndH: (id, b) => { const a = ST.attempts[id]; if (!a || a.status === 'done') return history();
+    if (ACT._endH !== id) { ACT._endH = id; b.textContent = 'Toca otra vez: las sin responder cuentan como incorrectas'; b.classList.add('danger'); return; }
+    ACT._endH = null; finishSim(id); },
   simRedo: id => { if (!ACT._redo || ACT._redo !== id) { ACT._redo = id; toast('Vuelve a tocar el botón para borrar este intento'); return; } ACT._redo = null; delete ST.attempts[id]; store.deleteDoc('attempt:' + id); location.hash = 'sim-' + id; },
   fq: () => { F = QUICK(); revLimit = 50; route(); },
   fall: () => { F = ALL(); revLimit = 50; route(); },
@@ -750,7 +765,7 @@ const ACT = {
   report: (id, el) => { const box = document.createElement('div'); box.className = 'card'; box.style.marginTop = '8px'; box.innerHTML = `<label>¿Qué está mal? (clave, enunciado, explicación…)</label><textarea rows="3" maxlength="600"></textarea><div class="nav"><button class="pri">Enviar reporte</button></div>`;
     el.replaceWith(box); box.querySelector('textarea').focus();
     box.querySelector('button').onclick = async () => { const note = box.querySelector('textarea').value.trim(); ST.study.reports[id] = { ts: Date.now(), note }; saveStudy(); try { await store.report(id, note); } catch (e) {} box.outerHTML = '<span class="small mut">Reportada ✓ Gracias.</span>'; }; },
-  savePlan: () => { const b = Math.max(1, Math.min(10, parseInt($('#pb').value) || 4)), s = Math.max(5, Math.min(100, parseInt($('#ps').value) || 40)); ST.study.plan = { ...ST.study.plan, blocks: b, size: s }; saveStudy(); toast('Plan guardado'); },
+  savePlan: () => { const b = Math.max(1, Math.min(10, parseInt($('#pb').value) || 4)), s = Math.max(5, Math.min(100, parseInt($('#ps').value) || 40)); ST.study.plan = { ...ST.study.plan, blocks: b, size: s, custom: true }; saveStudy(); toast('Plan guardado'); },
   backup: () => backup(),
   newpw: async () => { const v = $('#np').value; try { await store.updatePassword(v); toast('Contraseña actualizada'); $('#np').value = ''; } catch (e) { toast(e.message); } },
 };
