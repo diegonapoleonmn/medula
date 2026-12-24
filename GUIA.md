@@ -40,7 +40,7 @@ Te toma unos 30 minutos la primera vez. No necesitas programar.
 3. Los reportes de error que manden los usuarios quedan en Supabase → **Table Editor** → `reports`.
 
 ## 6. Cobrar con Mercado Pago (la cuenta se desbloquea sola)
-Cómo funciona: crear cuenta es gratis y da una muestra de 60 preguntas y 9 resúmenes. El botón **Desbloquear** crea una *order* de Mercado Pago (Checkout Pro vía **API de Orders**) y lleva a su página de pago. Cuando el pago se aprueba, la función revisa la order directamente con Mercado Pago y activa la cuenta hasta la fecha que pongas. La persona vuelve a la web y ya tiene todo, sin que tú hagas nada.
+Cómo funciona: entrar sin cuenta o crear cuenta es gratis y da una muestra de 60 preguntas. El botón **Desbloquear** crea una *order* de Mercado Pago (Checkout Pro vía **API de Orders**) y lleva a su página de pago. Cuando el pago se aprueba, la función revisa la order directamente con Mercado Pago y activa la cuenta hasta la fecha que pongas. La persona vuelve a la web y ya tiene todo, sin que tú hagas nada.
 
 1. **Crea la aplicación en Mercado Pago.** Entra a https://www.mercadopago.com.pe/developers con tu cuenta → **Tus integraciones** → **Crear aplicación** → pagos online → **Checkout Pro** → cuando pregunte la API, elige **API de Orders** (no Preferences).
 2. **Copia el Access Token de prueba** (en **Credenciales de prueba**). Con ese no se cobra dinero real.
@@ -66,7 +66,7 @@ Detalles:
 
 ## 7. Preguntas generadas con IA (opcional)
 
-Cuando un usuario con acceso pagado falla o adivina una pregunta, la web pide en segundo plano una **pregunta hermana**: mismo concepto, otro caso, con alternativas, explicación, trampa, tip sucio, tabla y "para recordar". Las nuevas entran en sus siguientes Bloques A (máximo 15% del bloque) con la etiqueta **"Generada por IA"** y su botón de reportar. Si esto no está configurado, la web funciona igual, sin generadas.
+Cuando un usuario con acceso pagado falla o adivina una pregunta, la web pide en segundo plano una **pregunta hermana**: mismo concepto, otro caso, con alternativas, explicación, trampa, tip sucio, tabla y "para recordar". Las nuevas entran en sus siguientes Bloques estándar (máximo 15% del bloque) con la etiqueta **"Generada por IA"** y su botón de reportar. Si esto no está configurado, la web funciona igual, sin generadas.
 
 1. **Crea la tabla.** Supabase → **SQL Editor** → pega todo `supabase/gen_items.sql` → **Run**. (Ya viene también al final de `schema.sql`.)
 2. **Crea tu cuenta de API de Anthropic** en la consola de Anthropic (platform.claude.com). Es distinta de tu cuenta de claude.ai.
@@ -74,7 +74,7 @@ Cuando un usuario con acceso pagado falla o adivina una pregunta, la web pide en
 4. **Crea una API key.** Consola → **API keys** → **Create key**. Cópiala (empieza con `sk-ant-`); solo se muestra una vez.
 5. **Ponla como secreto.** Supabase → **Edge Functions** → **Secrets** → agrega `ANTHROPIC_API_KEY` = tu clave. Opcional: `DAILY_GEN_CAP` = preguntas por usuario por día (por defecto 20). La clave nunca va en `js/config.js` ni en GitHub.
 6. **Sube la función.** **Edge Functions** → **Deploy a new function** → **Via Editor** → nombre exactamente `generar` → pega todo `supabase/functions/generar/index.ts` → **Deploy**. A esta **déjale prendido "Verify JWT"** (solo la usan usuarios con sesión).
-7. **Pruébala.** Con una cuenta con acceso, termina un Bloque A con algunos errores. Uno o dos minutos después vuelve al Inicio: en Supabase → **Table Editor** → `gen_items` deben aparecer las nuevas, y en tu siguiente Bloque A salen con la etiqueta.
+7. **Pruébala.** Con una cuenta con acceso, termina un Bloque estándar con algunos errores. Uno o dos minutos después vuelve al Inicio: en Supabase → **Table Editor** → `gen_items` deben aparecer las nuevas, y en tu siguiente Bloque A salen con la etiqueta.
 
 Costo aproximado (modelo Claude Haiku 5.5, US$0.10 por millón de tokens de entrada y US$0.50 por millón de salida): unos **US$0.002 por pregunta generada** (~2 000 tokens de entrada y ~3 000 de salida). Con el tope de 20 por usuario al día, cada usuario cuesta como máximo unos US$0.04 diarios.
 
@@ -85,6 +85,6 @@ Detalles:
 
 ## 8. Prueba gratis sin cuenta
 
-En la pantalla de entrada hay un botón **Probar gratis sin cuenta**: el visitante resuelve las preguntas de muestra (las marcadas como gratis, siempre las mismas para todos), ve su corrección y los 9 resúmenes gratis, y su avance se guarda en ese navegador. Si después crea su cuenta o entra, ese avance se suma a su cuenta. Para pagar sí tiene que crear cuenta.
+Quien abre la web sin sesión entra directo en **modo prueba**: resuelve las preguntas de muestra (las marcadas como gratis, siempre las mismas para todos) y ve su corrección completa; su avance se guarda en ese navegador. Arriba tiene **Entrar** y **Crear cuenta**; si crea su cuenta o entra, ese avance se suma a su cuenta. Para pagar sí tiene que crear cuenta.
 
 Para activarlo: Supabase → **SQL Editor** → pega todo `supabase/prueba_sin_cuenta.sql` → **Run**. Ese SQL solo deja que alguien sin cuenta lea las preguntas y resúmenes marcados como gratis (y la lista de simulacros con candado); el resto del banco, el progreso y los pagos siguen cerrados. Ya viene también en `schema.sql`.

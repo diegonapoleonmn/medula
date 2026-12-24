@@ -100,3 +100,7 @@ table.tb{border-collapse:collapse;width:100%;font-size:14px}table.tb td,table.tb
 .freebar a{font-weight:600}
 
 .guestbox{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.tour{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:30}
+.tourbox{max-width:520px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.tourb{line-height:1.55}.tourl{margin:0;padding-left:20px}.tourl li{margin:4px 0}
+.tipc p{font-size:15.5px}
