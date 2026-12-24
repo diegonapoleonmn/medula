@@ -49,7 +49,7 @@ let DATA = null, BY = new Map(), SIMS = new Map(), TEMA = new Map(), ENG = null;
 let GEN = [];   // preguntas generadas con IA para este usuario (tabla gen_items)
 let ST = null, sess = null, tick = null, authMsg = '';
 let F = { cells: [], flag: false }, revLimit = 50, keepF = false;   // filtros de revisión (selección múltiple)   // filtros de revisión
-let simConfirm = false, aConfirm = false, sampleRev = false;
+let sampleRev = false;
 let ACC = null, PAYRET = null, payPoll = null;          // acceso pagado y vuelta desde Mercado Pago
 const locked = () => !!(ACC && ACC.required && !ACC.paid);
 const isGuest = () => !!(store.user && store.user.guest);   // probando sin cuenta
@@ -160,7 +160,7 @@ function leaveRunning(next) {
   if (sess && sess.mode === 'A' && !sess.done && next !== 'bloque-a') { saveSess(packA()); sess = null; }
   const m = /^sim-(.+)$/.exec(curView || '');
   if (m && next !== curView) { const a = ST && ST.attempts[m[1]]; if (a && a.status === 'running') { a.status = 'paused'; saveAttempt(m[1]); } }
-  clearInterval(tick); tick = null; simConfirm = false; aConfirm = false; newAsk = false; if (next !== 'pago') { clearTimeout(payPoll); payPoll = null; }
+  clearInterval(tick); tick = null; closeModal(); if (next !== 'pago') { clearTimeout(payPoll); payPoll = null; }
 }
 let curView = null;
 function route() {
@@ -255,21 +255,18 @@ function areaBars(rows) {
 }
 const openA = () => Object.values(ST.sessions).filter(x => x.mode === 'A' && x.open && !x.custom).sort((a, b) => b.start - a.start)[0];
 function doneToday() { const t = today(); let n = 0; for (const x of Object.values(ST.sessions)) if (x.mode === 'A') { if (!x.open && x.end && dayOf(x.end) === t) n += (x.items || []).length; if (x.open && dayOf(x.start) === t) n += Object.keys(x.ans || {}).length; } return n; }
-let newAsk = false;   // confirmación para empezar un bloque nuevo cuando hay uno a medias
 function planCard() {
   const st = ST.study, plan = st.plan, mode = plan.mode === 'estudio' ? 'estudio' : 'examen', goal = plan.blocks * plan.size, dt = doneToday(), oa = openA();
   const na = oa ? Object.keys(oa.ans || {}).length : 0;
   const modes = `<p class="small" style="margin:0 0 6px"><b>Modo</b></p><div class="tabs" style="margin:0 0 4px">${[['examen', 'Modo examen'], ['estudio', 'Modo estudio']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-act="setmode" data-arg="${k}">${t}</button>`).join('')}${mode === 'examen' ? `<button class="chip ${plan.timed !== false ? 'on' : ''}" data-act="settimed">⏱ Con tiempo</button>` : ''}</div>
         <p class="small mut" style="margin:0 0 10px">${mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${plan.timed !== false ? ' con 1 minuto por pregunta' : ' sin tiempo'} y revisas al final.`}</p>
         <label for="bs" class="small" style="margin:0 0 6px;display:block"><b>Número de preguntas</b> <span class="mut">(de 5 a 100)</span></label><input id="bs" type="number" inputmode="numeric" min="5" max="100" value="${plan.size}" style="width:110px;margin-bottom:4px">`;
-  const open = !oa ? '' : newAsk
-    ? `<div class="card" style="border-color:var(--warn);margin:4px 0 0"><strong>¿Empezar un bloque nuevo?</strong> <span class="mut small">El bloque actual se termina y se corrige con lo que respondiste (${na} de ${oa.ids.length}); las que no respondiste vuelven al banco.</span><div class="nav"><button class="pri" data-act="newAyes">Sí, empezar uno nuevo</button><button data-act="newAno">Cancelar</button></div></div>`
-    : `<p class="small" style="margin:0 0 4px">Tienes un bloque ${oa.study ? 'en modo estudio' : 'en modo examen'} a medias: ${na} de ${oa.ids.length} respondidas.</p>`;
-  const btns = oa ? (newAsk ? '' : `<button class="pri" data-act="resumeA" data-arg="${esc(oa.id)}">Continuar el bloque actual</button><button data-act="newA">Empezar uno nuevo</button>`) : `<a class="btn pri" id="bsgo" href="#bloque-a">Empezar Bloque estándar · ${plan.size} preguntas</a>`;
+  const open = !oa ? '' : `<p class="small" style="margin:0 0 4px">Tienes un bloque ${oa.study ? 'en modo estudio' : 'en modo examen'} a medias: ${na} de ${oa.ids.length} respondidas.</p>`;
+  const btns = oa ? `<button class="pri" data-act="resumeA" data-arg="${esc(oa.id)}">Continuar el bloque actual</button><button data-act="newA">Empezar uno nuevo</button>` : `<a class="btn pri" id="bsgo" href="#bloque-a">Empezar Bloque estándar · ${plan.size} preguntas</a>`;
   return `<div class="card"><h3>Bloque estándar <span class="pill ok">Recomendado</span></h3><p class="mut small" style="margin:4px 0 0">Elige por ti: primero lo que más se pregunta, luego lo que más riesgo tienes de fallar, más tus repasos.</p><p class="mut small">Plan de hoy: ${plan.blocks} bloque${plan.blocks === 1 ? '' : 's'} de ${plan.size} preguntas · llevas ${dt} de ${goal}</p>
         <div class="bar" style="margin:8px 0 14px"><i style="width:${Math.min(100, pct(dt, goal))}%"></i></div>
         ${oa ? open : modes}
-        ${btns || isGuest() ? `<div class="nav">${btns}${isGuest() || newAsk ? '' : '<a class="btn" href="#ajustes">Cambiar plan</a>'}</div>` : ''}</div>`;
+        <div class="nav">${btns}${isGuest() ? '' : '<a class="btn" href="#ajustes">Cambiar plan</a>'}</div></div>`;
 }
 function home() {
   refreshGen();
@@ -414,7 +411,6 @@ function renderA() {
        <p class="small mut" style="margin-top:12px">Teclado: 1–4 o A–D elige · S seguro, F dudo, G adiviné${sess.study ? ' · Enter corrige' : ''} · ← → navega · ✕ tacha una alternativa.</p>`;
   app.innerHTML = `<div class="wrap narrow">
     <div class="sessbar"><button data-act="exitA">⏸ Salir · continuar después</button><button data-act="finA">🏁 ${sess.study ? 'Terminar' : 'Terminar y corregir'}</button></div>
-    ${aConfirm ? `<div class="card" style="border-color:var(--warn);margin-bottom:12px"><strong>¿Terminar el bloque?</strong> <span class="mut">${n - done ? `Te faltan ${n - done} sin responder; no cuentan.` : 'Ya respondiste todas.'}</span><div class="nav"><button class="pri" data-act="finAyes">Sí, terminar</button><button data-act="finAno">Seguir</button></div></div>` : ''}
     <div class="qn"><button class="flagb ${sess.flags[it.id] ? 'on' : ''}" data-act="flagA">⚑ ${sess.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>${sessName(sess)}${sess.study ? ' · estudio' : ''} · ${sess.i + 1} de ${n}</span><span class="pill">${done} respondidas</span>${sess.reps[sess.i] && !it.gen ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}<span class="sp"></span>${sess.timed ? `<span class="timer" id="tmA">${fmt(sess.left)}</span>` : ''}</div>
     <p class="stem">${esc(it.s)}</p>${body}</div>`;
 }
@@ -585,7 +581,6 @@ function renderSim(id) {
   if (a.hold) { app.innerHTML = `<div class="wrap narrow"><div class="paused"><h2>Simulacro en pausa</h2><p class="mut">Tiempo restante: ${fmt(a.left)} · ${done} de ${ids.length} respondidas</p><div class="nav" style="justify-content:center"><button class="pri" data-act="simResume" data-arg="${esc(id)}">Continuar</button><a class="btn" href="#inicio">Salir y seguir después</a></div></div></div>`; return; }
   app.innerHTML = `<div class="wrap"><div class="ex"><section>
     <div class="sessbar"><button data-act="simPause" data-arg="${esc(id)}">⏸ Pausar</button><button data-act="simFin" data-arg="${esc(id)}">🏁 Terminar</button></div>
-    ${simConfirm ? `<div class="card" style="border-color:var(--warn);margin-bottom:12px"><strong>¿Terminar el simulacro?</strong> <span class="mut">${ids.length - done ? `Te faltan ${ids.length - done} sin responder; cuentan como incorrectas.` : 'Ya respondiste todas.'}</span><div class="nav"><button class="pri" data-act="simFinYes" data-arg="${esc(id)}">Sí, terminar</button><button data-act="simFinNo">Seguir</button></div></div>` : ''}
     <div class="qn"><button class="flagb ${a.flags[it.id] ? 'on' : ''}" data-act="flagS" data-arg="${esc(id)}">⚑ ${a.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>${esc(s.name)} · ${i + 1} de ${ids.length}</span><span class="sp"></span><span class="timer" id="tmS">${fmt(a.left)}</span></div>
     <p class="stem">${esc(it.s)}</p><div class="opts">${optsHTML(it, a.answers[it.id], 'pickS', (a.strike || {})[it.id])}</div>
     <div class="conf"><span class="small mut">¿Qué tan seguro?</span>${CONF.map(([k, t]) => `<button class="chip ${a.conf[it.id] === k ? 'on' : ''}" data-act="confS" data-arg="${k}">${t}</button>`).join('')}</div>
@@ -601,7 +596,7 @@ function scoreSim(id) {
 }
 function finishSim(id) {
   clearInterval(tick); const a = ST.attempts[id]; a.status = 'done'; a.finishedAt = Date.now(); a.hold = false; const sc = scoreSim(id); a.score = { c: sc.c, n: sc.n };
-  saveAttempt(id); simConfirm = false; F = QUICK(); keepF = true;
+  saveAttempt(id); closeModal(); F = QUICK(); keepF = true;
   location.hash = 'resultado-' + id;
 }
 function simResults(id) {
@@ -678,6 +673,21 @@ function restore(d) {
   sess = null; ST = fromDocs(d.docs); store.saveDocs(toDocs()); toast('Progreso restaurado'); location.hash = 'inicio'; route(); return true;
 }
 
+/* ---------- ventana de confirmación (centrada, sobre toda la pantalla) ---------- */
+function showModal({ title, text, yes, yesArg = '', yesLabel = 'Terminar', noLabel = 'Seguir respondiendo', danger = false }) {
+  closeModal();
+  const el = document.createElement('div'); el.className = 'tour modal'; el.id = 'modal'; el.dataset.act = 'modalNo';
+  el.innerHTML = `<div class="tourbox card" role="alertdialog" aria-modal="true" aria-labelledby="mdt" aria-describedby="mdd" data-act="noop"><h2 id="mdt" style="margin:0 0 8px">${esc(title)}</h2><p id="mdd" class="mut" style="margin:0">${esc(text)}</p>
+    <div class="nav" style="margin-top:18px"><button class="pri${danger ? ' danger' : ''}" data-act="${yes}" data-arg="${esc(yesArg)}">${esc(yesLabel)}</button><button data-act="modalNo">${esc(noLabel)}</button></div></div>`;
+  document.body.appendChild(el); const b = el.querySelector('[data-act="modalNo"]'); if (b) b.focus();
+}
+function closeModal() { const el = document.getElementById('modal'); if (el) el.remove(); }
+function simAsk(id, fromHistory) {
+  const a = ST.attempts[id], s = SIMS.get(id); if (!a || !s || a.status === 'done') return;
+  const left = s.items.length - Object.keys(a.answers || {}).length;
+  showModal({ title: '¿Terminar el simulacro?', text: left ? `Te ${left === 1 ? 'falta 1 pregunta' : `faltan ${left} preguntas`} sin responder. Cuentan como incorrectas.` : 'Ya respondiste todas. Verás tu nota y tu corrección.', yes: 'simFinYes', yesArg: id, yesLabel: fromHistory ? 'Terminar y ver resultados' : 'Terminar' });
+}
+
 /* ---------- acciones ---------- */
 /* ---------- compra con Mercado Pago ---------- */
 function buyView() {
@@ -740,15 +750,17 @@ const ACT = {
   movA: d => { trackTime(); sess.i = Math.max(0, Math.min(sess.list.length - 1, sess.i + Number(d))); saveSess(packA()); renderA(); window.scrollTo(0, 0); },
   flagA: () => { const it = sess.list[sess.i]; sess.flags[it.id] = !sess.flags[it.id]; saveSess(packA()); renderA(); },
   exitA: () => { trackTime(); location.hash = 'inicio'; },
-  finA: () => { aConfirm = true; renderA(); },
+  finA: () => { const n = sess.list.length, left = n - Object.keys(sess.ans).length;
+    showModal({ title: '¿Terminar el bloque?', text: left ? `Te ${left === 1 ? 'falta 1 pregunta' : `faltan ${left} preguntas`} sin responder. No cuentan y vuelven al banco.` : 'Ya respondiste todas. Verás tu corrección.', yes: 'finAyes' }); },
   revealA: () => { const it = sess.list[sess.i]; if (!sess.ans[it.id]) return; trackTime(); sess.rev[it.id] = true; saveSess(packA()); renderA(); },
   setmode: k => { ST.study.plan.mode = k === 'estudio' ? 'estudio' : 'examen'; saveStudy(); rerender(); },
   settimed: () => { ST.study.plan.timed = ST.study.plan.timed === false; saveStudy(); rerender(); },
   tour: () => openTour(0),
   tourGo: k => openTour(Number(k)),
   tourEnd: () => closeTour(),
-  finAno: () => { aConfirm = false; renderA(); },
-  finAyes: () => { aConfirm = false; finishA(); },
+  finAyes: () => { closeModal(); finishA(); },
+  modalNo: () => closeModal(),
+  noop: () => {},
   strike: l => {
     if (sess && sess.mode === 'A' && curView === 'bloque-a') { const id = sess.list[sess.i].id; const s = sess.strike[id] = sess.strike[id] || {}; s[l] = !s[l]; saveSess(packA()); renderA(); return; }
     const m = /^sim-(.+)$/.exec(curView || ''); if (m) { const a = ST.attempts[m[1]], id = SIMS.get(m[1]).items[a.cur || 0]; a.strike = a.strike || {}; const s = a.strike[id] = a.strike[id] || {}; s[l] = !s[l]; saveAttempt(m[1]); renderSim(m[1]); }
@@ -761,16 +773,14 @@ const ACT = {
   flagS: id => { const a = ST.attempts[id], q = SIMS.get(id).items[a.cur || 0]; a.flags[q] = !a.flags[q]; saveAttempt(id); renderSim(id); },
   simPause: id => { const a = ST.attempts[id]; a.hold = true; saveAttempt(id); renderSim(id); },
   simResume: id => { const a = ST.attempts[id]; a.hold = false; a.status = 'running'; saveAttempt(id); renderSim(id); },
-  simFin: id => { simConfirm = true; renderSim(id); },
-  simFinNo: () => { simConfirm = false; renderSim(simId()); },
-  simFinYes: id => finishSim(id),
-  newA: () => { newAsk = true; rerender(); },
-  newAno: () => { newAsk = false; rerender(); },
-  newAyes: () => { newAsk = false; const oa = openA(); if (oa) { const keep = sess; sess = sessFrom(oa); if (sess) finishA(false); else { oa.open = false; saveSess(oa); } sess = keep; toast('Guardamos el bloque anterior en tu Historial. Elige el modo y empieza.'); } rerender(); },
-  simEndH: (id, b) => { const a = ST.attempts[id]; if (!a || a.status === 'done') return history();
-    if (ACT._endH !== id) { ACT._endH = id; b.textContent = 'Toca otra vez: las sin responder cuentan como incorrectas'; b.classList.add('danger'); return; }
-    ACT._endH = null; finishSim(id); },
-  simRedo: id => { if (!ACT._redo || ACT._redo !== id) { ACT._redo = id; toast('Vuelve a tocar el botón para borrar este intento'); return; } ACT._redo = null; delete ST.attempts[id]; store.deleteDoc('attempt:' + id); location.hash = 'sim-' + id; },
+  simFin: id => simAsk(id),
+  simFinYes: id => { closeModal(); finishSim(id); },
+  newA: () => { const oa = openA(); if (!oa) return; const na = Object.keys(oa.ans || {}).length;
+    showModal({ title: '¿Empezar un bloque nuevo?', text: `El bloque actual se termina y se corrige con lo que respondiste (${na} de ${oa.ids.length}). Las que no respondiste vuelven al banco.`, yes: 'newAyes', yesLabel: 'Empezar uno nuevo', noLabel: 'Cancelar' }); },
+  newAyes: () => { closeModal(); const oa = openA(); if (oa) { const keep = sess; sess = sessFrom(oa); if (sess) finishA(false); else { oa.open = false; saveSess(oa); } sess = keep; toast('Guardamos el bloque anterior en tu Historial. Elige el modo y empieza.'); } rerender(); },
+  simEndH: id => simAsk(id, true),
+  simRedo: id => showModal({ title: '¿Borrar este intento?', text: 'Se borran tus respuestas y tu nota de este simulacro para que lo vuelvas a hacer desde cero. No se puede deshacer.', yes: 'simRedoYes', yesArg: id, yesLabel: 'Borrar y volver a hacerlo', noLabel: 'Cancelar', danger: true }),
+  simRedoYes: id => { closeModal(); delete ST.attempts[id]; store.deleteDoc('attempt:' + id); location.hash = 'sim-' + id; },
   fq: () => { F = QUICK(); revLimit = 50; route(); },
   fall: () => { F = ALL(); revLimit = 50; route(); },
   fflag: () => { F = { cells: F.cells, flag: !F.flag }; revLimit = 50; route(); },
@@ -798,9 +808,11 @@ document.addEventListener('contextmenu', e => {
   const b = e.target.closest('.opt[data-act]'); if (!b) return; e.preventDefault(); ACT.strike(b.dataset.arg);
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('modal')) { closeModal(); return; }
+  if (document.getElementById('modal')) return;   // con la ventana abierta, el teclado no responde preguntas
   if (e.key === 'Escape' && document.getElementById('tour')) { closeTour(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '')) return;
-  const k = e.key.toLowerCase(); const inA = curView === 'bloque-a' && sess && sess.mode === 'A' && !aConfirm; const sid = simId(); const inS = sid && ST && ST.attempts[sid] && ST.attempts[sid].status === 'running' && !ST.attempts[sid].hold && !simConfirm;
+  const k = e.key.toLowerCase(); const inA = curView === 'bloque-a' && sess && sess.mode === 'A'; const sid = simId(); const inS = sid && ST && ST.attempts[sid] && ST.attempts[sid].status === 'running' && !ST.attempts[sid].hold;
   if (!inA && !inS) return;
   const map = { '1': 'A', '2': 'B', '3': 'C', '4': 'D', a: 'A', b: 'B', c: 'C', d: 'D' };
   if (inA && sess.study && sess.rev[sess.list[sess.i].id] && (map[k] || k === 's' || k === 'g' || k === 'f')) return;
