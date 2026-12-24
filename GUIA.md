@@ -49,7 +49,7 @@ Cómo funciona: crear cuenta es gratis y da una muestra de 60 preguntas y 9 res�
 5. **Pon los secretos.** **Edge Functions** → **Secrets** → agrega:
    - `MP_ACCESS_TOKEN` = el Access Token de prueba
    - `SITE_URL` = la dirección de tu web, por ejemplo `https://tuusuario.github.io/medula/`
-   - `PRICE_PEN` = `49` (el precio que se cobra; si lo cambias, cambia también `PRICE_LABEL` en `js/config.js`)
+   - `PRICE_PEN` = `39` (el precio que se cobra; si lo cambias, cambia también `PRICE_LABEL` en `js/config.js`)
    - `ACCESS_UNTIL` = hasta cuándo vale el acceso, por ejemplo `2027-04-30T23:59:59-05:00` (ponlo unos días después del próximo ENAM)
    - `APP_NAME` = `Médula` (el nombre que sale en Mercado Pago)
    El access token nunca va en `js/config.js` ni en GitHub: solo aquí.

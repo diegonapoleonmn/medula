@@ -10,7 +10,7 @@
 // Secretos (Supabase → Edge Functions → Secrets):
 //   MP_ACCESS_TOKEN   obligatorio. El de prueba empieza con TEST- ; el real con APP_USR-
 //   SITE_URL          obligatorio. Dirección de tu web, ej. https://tuusuario.github.io/medula/
-//   PRICE_PEN         opcional, precio en soles (por defecto 49)
+//   PRICE_PEN         opcional, precio en soles (por defecto 39)
 //   ACCESS_UNTIL      opcional, hasta cuándo vale el acceso (por defecto 2027-04-30T23:59:59-05:00)
 //   APP_NAME          opcional, nombre que sale en Mercado Pago (por defecto Médula)
 //   EXAM              opcional, por defecto enam
@@ -33,7 +33,7 @@ function cfg() {
   return {
     token: env("MP_ACCESS_TOKEN"),
     site: env("SITE_URL"),
-    price: Number(env("PRICE_PEN", "49")) || 49,
+    price: Number(env("PRICE_PEN", "39")) || 39,
     until: env("ACCESS_UNTIL", "2027-04-30T23:59:59-05:00"),
     app: env("APP_NAME", "Médula"),
     exam: env("EXAM", "enam"),
