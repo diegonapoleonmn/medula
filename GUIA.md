@@ -101,7 +101,7 @@ Para activarlo: Supabase → **SQL Editor** → pega todo `supabase/prueba_sin_c
 
 ## 9. Practicar por tema
 
-En el menú **Banco** se elige entre el Bloque estándar (recomendado) y **Practicar por tema**, donde cada persona arma su propio bloque, como el "Create Test" de UWorld: elige áreas y temas (varios a la vez), filtra por no vistas, incorrectas, marcadas o dudadas/adivinadas (también varias), decide cuántas preguntas (hasta 100) y el modo (estudio, o examen con o sin tiempo). Solo usa el banco, no los simulacros. El Bloque estándar sigue siendo lo recomendado en el Inicio.
+En el menú **Banco** se elige entre el Bloque estándar (recomendado) y **Practicar por tema**, donde cada persona arma su propio bloque, como el "Create Test" de UWorld: elige áreas y temas (varios a la vez), filtra por no vistas, incorrectas, marcadas o dudadas/adivinadas (también varias), decide cuántas preguntas (hasta 100) y el modo (tutor, o examen con o sin tiempo). Solo usa el banco, no los simulacros. El Bloque estándar sigue siendo lo recomendado en el Inicio.
 
 En la versión gratis y en el modo prueba se ve el banco completo, pero solo se puede practicar con las preguntas de muestra; el resto aparece con candado. Esos números salen de `js/catalog.js` (solo títulos de temas y cuántas preguntas hay en cada uno, sin preguntas). Si cambias o activas preguntas, vuelve a generarlo con `python3 tools/catalogo.py` (necesita `data/questions.json`, que no se sube a GitHub) y súbelo.
 

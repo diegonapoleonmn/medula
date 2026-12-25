@@ -30,7 +30,7 @@ const TOUR = [
   ['Preguntas como el ENAM', 'Basadas en exámenes reales, con la explicación de cada alternativa y, cuando ayuda, la trampa y un tip para recordar.'],
   ['Tu seguridad cuenta', 'Si aciertas adivinando, no cuenta como dominada y esa pregunta vuelve.'],
   ['Lo que más riesgo tienes de fallar', 'El modelo aprende de ti y te trae de vuelta lo que estás por olvidar, justo a tiempo.<p class="small mut" style="margin:10px 0 0">' + (C.AI_GEN ? 'Con el acceso completo nunca repites una pregunta: cada repaso llega como una pregunta nueva del mismo concepto, creada con IA para ti.' : 'Pronto: tus repasos llegarán como preguntas nuevas del mismo concepto, no la misma pregunta.') + '</p>'],
-  ['Practica como el día del examen', `${C.CATALOG.simulacros} simulacros de 180 preguntas con tiempo, o bloques en modo examen o modo estudio. Te sugerimos empezar con el Simulacro 1 para conocer tu punto de partida.`],
+  ['Practica como el día del examen', `${C.CATALOG.simulacros} simulacros de 180 preguntas con tiempo, o bloques en modo examen o modo tutor. Te sugerimos empezar con el Simulacro 1 para conocer tu punto de partida.`],
   ['Respaldado por evidencia', '<ul class="tourl"><li>Practicar con preguntas retiene más que releer <span class="mut">(Roediger y Karpicke, 2006)</span>.</li><li>Repasar espaciado retiene más que repasar todo junto <span class="mut">(Cepeda et al., 2006)</span>.</li><li>Mezclar temas ayuda a elegir la respuesta correcta <span class="mut">(Rohrer y Taylor, 2007)</span>.</li><li>Ver la explicación después de responder corrige errores y afianza los aciertos dudosos; por eso te pedimos tu seguridad <span class="mut">(Butler, Karpicke y Roediger, 2008)</span>.</li><li>El momento de cada repaso se calcula con un modelo de olvido tipo FSRS <span class="mut">(Ye et al., 2022)</span>.</li></ul>'],
 ];
 const TOUR_KEY = 'medula.v1:tour';
@@ -262,10 +262,10 @@ function doneToday() { const t = today(); let n = 0; for (const x of Object.valu
 function planCard() {
   const st = ST.study, plan = st.plan, mode = plan.mode === 'estudio' ? 'estudio' : 'examen', goal = plan.blocks * plan.size, dt = doneToday(), oa = openA();
   const na = oa ? Object.keys(oa.ans || {}).length : 0;
-  const modes = `<p class="small" style="margin:0 0 6px"><b>Modo</b></p><div class="tabs" style="margin:0 0 4px">${[['examen', 'Modo examen'], ['estudio', 'Modo estudio']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-act="setmode" data-arg="${k}">${t}</button>`).join('')}${mode === 'examen' ? `<button class="chip ${plan.timed !== false ? 'on' : ''}" data-act="settimed">⏱ Con tiempo</button>` : ''}</div>
+  const modes = `<p class="small" style="margin:0 0 6px"><b>Modo</b></p><div class="tabs" style="margin:0 0 4px">${[['examen', 'Modo examen'], ['estudio', 'Modo tutor']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-act="setmode" data-arg="${k}">${t}</button>`).join('')}${mode === 'examen' ? `<button class="chip ${plan.timed !== false ? 'on' : ''}" data-act="settimed">⏱ Con tiempo</button>` : ''}</div>
         <p class="small mut" style="margin:0 0 10px">${mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${plan.timed !== false ? ' con 1 minuto por pregunta' : ' sin tiempo'} y revisas al final.`}</p>
         <label for="bs" class="small" style="margin:0 0 6px;display:block"><b>Número de preguntas</b> <span class="mut">(de 5 a 100)</span></label><input id="bs" type="number" inputmode="numeric" min="5" max="100" value="${plan.size}" style="width:110px;margin-bottom:4px">`;
-  const open = !oa ? '' : `<p class="small" style="margin:0 0 4px">Tienes un bloque ${oa.study ? 'en modo estudio' : 'en modo examen'} a medias: ${na} de ${oa.ids.length} respondidas.</p>`;
+  const open = !oa ? '' : `<p class="small" style="margin:0 0 4px">Tienes un bloque ${oa.study ? 'en modo tutor' : 'en modo examen'} a medias: ${na} de ${oa.ids.length} respondidas.</p>`;
   const btns = oa ? `<button class="pri" data-act="resumeA" data-arg="${esc(oa.id)}">Continuar el bloque actual</button><button data-act="newA">Empezar uno nuevo</button>` : `<a class="btn pri" id="bsgo" href="#bloque-a">Empezar Bloque estándar · ${plan.size} preguntas</a>`;
   return `<div class="card"><h3>Bloque estándar <span class="pill ok">Recomendado</span></h3><p class="mut small" style="margin:4px 0 0">Elige por ti: primero lo que más se pregunta, luego lo que más riesgo tienes de fallar, más tus repasos.</p><p class="mut small">Plan de hoy: ${plan.blocks} bloque${plan.blocks === 1 ? '' : 's'} de ${plan.size} preguntas · llevas ${dt} de ${goal}</p>
         <div class="bar" style="margin:8px 0 14px"><i style="width:${Math.min(100, pct(dt, goal))}%"></i></div>
@@ -368,7 +368,7 @@ function reviewItem(it, ans, conf, head, opts = {}) {
     <p class="stem">${esc(it.s)}</p>${revealHTML(it, ans)}${ans && (!ok || conf === 'g') ? errChips(it.id) : ''}<div class="nav">${reportHTML(it.id)}</div></div>`;
 }
 
-/* ---------- Bloque estándar (modo examen o modo estudio) ---------- */
+/* ---------- Bloque estándar (modo examen o modo tutor) ---------- */
 const sessName = (x, long) => x.custom ? 'Práctica por tema' + (long && x.title ? ': ' + x.title : '') : 'Bloque estándar';
 function packA() { const x = sess; return { id: x.id, mode: 'A', custom: !!x.custom, title: x.title || '', study: !!x.study, timed: !!x.timed, rev: x.rev || {}, start: x.start, open: !x.done, ids: x.list.map(i => i.id), ps: x.ps, reps: x.reps, srcs: x.srcs || [], i: x.i, ans: x.ans, conf: x.conf, flags: x.flags, strike: x.strike, left: x.left, tt: x.tt, items: x.items || [], end: x.end || null }; }
 function sessFrom(x) {
@@ -396,7 +396,7 @@ function blockA() {
   clearInterval(tick); sess.shown = Date.now();
   tick = setInterval(() => {
     if (!sess || sess.mode !== 'A' || sess.done) { clearInterval(tick); return; }
-    if (!sess.timed) return;   // sin tiempo (modo estudio o examen sin tiempo)
+    if (!sess.timed) return;   // sin tiempo (modo tutor o examen sin tiempo)
     sess.left--; const t = $('#tmA'); if (t) { t.textContent = fmt(sess.left); t.classList.toggle('low', sess.left < 300); }
     if (sess.left % 20 === 0) saveSess(packA());
     if (sess.left <= 0) finishA();
@@ -415,7 +415,7 @@ function renderA() {
        <p class="small mut" style="margin-top:12px">Teclado: 1–4 o A–D elige · S seguro, F dudo, G adiviné${sess.study ? ' · Enter corrige' : ''} · ← → navega · ✕ tacha una alternativa.</p>`;
   app.innerHTML = `<div class="wrap narrow">
     <div class="sessbar"><button data-act="exitA">⏸ Salir · continuar después</button><button data-act="finA">🏁 ${sess.study ? 'Terminar' : 'Terminar y corregir'}</button></div>
-    <div class="qn"><button class="flagb ${sess.flags[it.id] ? 'on' : ''}" data-act="flagA">⚑ ${sess.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>${sessName(sess)}${sess.study ? ' · estudio' : ''} · ${sess.i + 1} de ${n}</span><span class="pill">${done} respondidas</span>${sess.reps[sess.i] && !it.gen ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}<span class="sp"></span>${sess.timed ? `<span class="timer" id="tmA">${fmt(sess.left)}</span>` : ''}</div>
+    <div class="qn"><button class="flagb ${sess.flags[it.id] ? 'on' : ''}" data-act="flagA">⚑ ${sess.flags[it.id] ? 'Marcada' : 'Marcar'}</button><span>${sessName(sess)}${sess.study ? ' · tutor' : ''} · ${sess.i + 1} de ${n}</span><span class="pill">${done} respondidas</span>${sess.reps[sess.i] && !it.gen ? '<span class="pill rep">repaso</span>' : ''}${genPill(it)}<span class="sp"></span>${sess.timed ? `<span class="timer" id="tmA">${fmt(sess.left)}</span>` : ''}</div>
     <p class="stem">${esc(it.s)}</p>${body}</div>`;
 }
 function finishA(nav = true) {
@@ -435,7 +435,7 @@ function reviewA(id) {
   const items = (x.items || []).map(r => ({ r, it: BY.get(r.id) })).filter(z => z.it);
   const c = items.filter(z => z.r.ok).length, cs = items.filter(z => z.r.ok && z.r.conf !== 'g').length, n = items.length, z = zoneOf(n ? cs / n : 0);
   const shown = items.filter(z => passF(z.r.ok, z.r.conf, z.r.f));
-  app.innerHTML = `<div class="wrap narrow"><p class="mut small" style="margin:0">${esc(sessName(x, true))}${x.study ? ' · estudio' : ''} · ${fdate(x.start)}</p><h1>${c} de ${n} correctas</h1>
+  app.innerHTML = `<div class="wrap narrow"><p class="mut small" style="margin:0">${esc(sessName(x, true))}${x.study ? ' · tutor' : ''} · ${fdate(x.start)}</p><h1>${c} de ${n} correctas</h1>
     <p class="mut">${n ? `${pct(cs, n)}% sin contar adivinadas · <strong>${z[1]}</strong>: ${z[2]}` : 'No respondiste preguntas en este bloque.'}</p>
     ${(x.ids || []).length - n > 0 ? `<p class="small mut">${x.ids.length - n} quedaron sin responder y vuelven al banco.</p>` : ''}
     ${filterBar()}
@@ -523,7 +523,7 @@ function practice() {
           ${op2 ? `<div class="ptl">${g.rows.map(r => `<button class="ckb pt ${r.have ? (r.ids.length ? '' : 'zero') : 'dis'}" data-act="ptema" data-arg="${esc(r.key)}" ${r.have ? (r.ids.length ? '' : zt) : 'disabled'}>${ckI(sel.has(r.key) ? 'on' : r.have ? '' : 'off')}<span class="pn">${esc(r.t || 'Otros temas')}</span>${r.total > r.have ? '<span class="lk">🔒</span>' : ''}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</div></div>
     <div class="card" style="margin-top:14px"><h3>3. Cuántas y cómo</h3>
       <div class="row" style="flex-wrap:wrap;gap:14px;align-items:flex-end"><div><label for="pn">Número de preguntas</label><input id="pn" type="number" min="1" max="${PMAX}" value="${k}" style="width:110px"></div>
-      <div class="tabs" style="margin:0">${[['estudio', 'Modo estudio'], ['examen', 'Modo examen']].map(([m, t]) => `<button class="chip ${P.mode === m ? 'on' : ''}" data-act="pmode" data-arg="${m}">${t}</button>`).join('')}${P.mode === 'examen' ? `<button class="chip ${P.timed ? 'on' : ''}" data-act="ptimed">⏱ Con tiempo</button>` : ''}</div></div>
+      <div class="tabs" style="margin:0">${[['estudio', 'Modo tutor'], ['examen', 'Modo examen']].map(([m, t]) => `<button class="chip ${P.mode === m ? 'on' : ''}" data-act="pmode" data-arg="${m}">${t}</button>`).join('')}${P.mode === 'examen' ? `<button class="chip ${P.timed ? 'on' : ''}" data-act="ptimed">⏱ Con tiempo</button>` : ''}</div></div>
       <p class="small mut" style="margin:8px 0 0">${P.mode === 'estudio' ? 'Respondes una y ves su corrección al toque.' : `Respondes todo${P.timed ? ' con 1 minuto por pregunta' : ' sin tiempo'} y revisas al final.`}</p></div>
     <div class="pbar"><span class="small ${av && P.sel.length ? 'mut' : 'warnt'}" id="pmsg">${msg}</span><span class="sp"></span><button class="pri" id="pgo" data-act="pstart" ${take ? '' : 'disabled'}>${pBtn(k, av)}</button></div>
   </div>`;
@@ -650,7 +650,7 @@ function history() {
     <h3 style="margin-top:18px">Simulacros</h3><div class="list" style="margin-top:8px">${part.map(s => { const a = ST.attempts[s.id], n = Object.keys(a.answers || {}).length;
       return `<div class="li"><div><div class="t">${esc(s.name)}</div><div class="small mut">en pausa · ${n} de ${s.n} respondidas · quedan ${fmt(a.left)}</div></div><span class="sp"></span><span class="pill warn">en pausa</span><a class="btn pri" href="#sim-${esc(s.id)}">Continuar</a><button data-act="simEndH" data-arg="${esc(s.id)}">Terminar y ver resultados</button></div>`; }).join('')}${sims.map(s => { const a = ST.attempts[s.id]; return `<div class="li"><div><div class="t">${esc(s.name)}</div><div class="small mut">${fdate(a.finishedAt)} · ${a.score.c}/${a.score.n}</div></div><span class="sp"></span><span class="pill ok">nota ${(a.score.c * 20 / a.score.n).toFixed(1)}</span><a class="btn" href="#resultado-${esc(s.id)}">Ver</a></div>`; }).join('') || (part.length ? '' : '<p class="mut small">Aún no empiezas ningún simulacro.</p>')}</div>
     <h3 style="margin-top:22px">Bloques</h3><div class="list" style="margin-top:8px">${ses.map(x => { const n = (x.items || []).length, c = (x.items || []).filter(i => i.ok).length;
-      return `<div class="li"><div><div class="t">${esc(sessName(x, true))}${x.study ? ' · estudio' : ''} · ${fdate(x.start)}</div><div class="small mut">${x.open ? `en curso · ${Object.keys(x.ans || {}).length} de ${x.ids.length}` : `${c} de ${n} correctas${n ? ' · ' + pct(c, n) + '%' : ''}`}</div></div><span class="sp"></span>${x.open ? `<button data-act="resumeA" data-arg="${esc(x.id)}">Continuar</button>` : `<a class="btn" href="#sesion-${esc(x.id)}">Ver</a>`}</div>`; }).join('') || '<p class="mut small">Aún no haces bloques.</p>'}</div></div>`;
+      return `<div class="li"><div><div class="t">${esc(sessName(x, true))}${x.study ? ' · tutor' : ''} · ${fdate(x.start)}</div><div class="small mut">${x.open ? `en curso · ${Object.keys(x.ans || {}).length} de ${x.ids.length}` : `${c} de ${n} correctas${n ? ' · ' + pct(c, n) + '%' : ''}`}</div></div><span class="sp"></span>${x.open ? `<button data-act="resumeA" data-arg="${esc(x.id)}">Continuar</button>` : `<a class="btn" href="#sesion-${esc(x.id)}">Ver</a>`}</div>`; }).join('') || '<p class="mut small">Aún no haces bloques.</p>'}</div></div>`;
 }
 
 /* ---------- ajustes ---------- */
@@ -699,7 +699,7 @@ function buyView() {
   if (!locked()) { app.innerHTML = `<div class="wrap narrow"><h1>Ya tienes acceso completo</h1><p class="mut">${ACC && ACC.until ? 'Vale hasta el ' + fday(ACC.until) + '.' : ''}</p><div class="nav"><a class="btn pri" href="#inicio">Ir al inicio</a></div></div>`; return; }
   app.innerHTML = `<div class="wrap narrow"><h1>Desbloquea todo ${esc(C.BRAND)}</h1>
     <div class="card" style="margin-top:14px"><div class="big">${esc(price())}${launchOn() ? ` <s class="mut" style="font-size:22px">${esc(C.PRICE_LABEL)}</s>` : ''}</div>${launchOn() ? `<p class="small" style="margin:0 0 4px;color:var(--acc)"><b>${esc(launchNote())}</b></p>` : ''}<p class="mut small" style="margin-top:0">Un solo pago, acceso ${esc(C.ACCESS_LABEL)}. Sin suscripción.</p>
-      <ul><li><b>Todas las preguntas del banco</b>, con explicación de cada alternativa</li><li><b>Los ${C.CATALOG.simulacros} simulacros</b> basados en ENAM reales, con tiempo y nota</li><li>Bloque estándar que elige tus preguntas según lo que más se pregunta y lo que más te cuesta, en modo examen o estudio</li><li>Práctica por tema con filtros, y repasos de lo que estás por olvidar</li>${C.AI_GEN ? '<li><b>Nunca repites una pregunta:</b> cada repaso llega como una pregunta nueva del mismo concepto, creada con IA para ti</li>' : ''}</ul>
+      <ul><li><b>Todas las preguntas del banco</b>, con explicación de cada alternativa</li><li><b>Los ${C.CATALOG.simulacros} simulacros</b> basados en ENAM reales, con tiempo y nota</li><li>Bloque estándar que elige tus preguntas según lo que más se pregunta y lo que más te cuesta, en modo examen o tutor</li><li>Práctica por tema con filtros, y repasos de lo que estás por olvidar</li>${C.AI_GEN ? '<li><b>Nunca repites una pregunta:</b> cada repaso llega como una pregunta nueva del mismo concepto, creada con IA para ti</li>' : ''}</ul>
       <div class="nav"><button class="pri" data-act="buy">${store.mode === 'demo' ? 'Simular pago (demo)' : 'Pagar con Mercado Pago'}</button><a class="btn" href="#inicio">Ahora no</a></div>
       <p class="err" id="buyerr"></p>
       <p class="small mut">${store.mode === 'demo' ? 'Modo demo: no se cobra nada; el botón solo desbloquea este navegador para probar.' : 'Pagas en la página segura de Mercado Pago. Apenas se apruebe el pago, tu cuenta se desbloquea sola y conservas tu progreso.'}</p></div></div>`;
