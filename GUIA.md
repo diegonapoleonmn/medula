@@ -49,7 +49,8 @@ Cómo funciona: entrar sin cuenta o crear cuenta es gratis y da una muestra de 6
 5. **Pon los secretos.** **Edge Functions** → **Secrets** → agrega:
    - `MP_ACCESS_TOKEN` = el Access Token de prueba
    - `SITE_URL` = la dirección de tu web, por ejemplo `https://tuusuario.github.io/medula/`
-   - `PRICE_PEN` = `39` (el precio que se cobra; si lo cambias, cambia también `PRICE_LABEL` en `js/config.js`)
+   - `PRICE_PEN` = `39` (el precio normal; si lo cambias, cambia también `PRICE_LABEL` en `js/config.js`)
+   - Precio de lanzamiento: la función cobra **S/ 29 hasta el 6 de enero de 2027 a las 23:59 (Lima)** y después S/ 39 sola. No hace falta ningún secreto para eso. Para cambiarlo: `LAUNCH_PRICE_PEN` (por defecto 29) y `LAUNCH_UNTIL` (por defecto `2027-01-06T23:59:59-05:00`), y en `js/config.js` `LAUNCH_PRICE_LABEL` y `LAUNCH_UNTIL`. Una compra hecha antes del cierre que Mercado Pago acredite después igual da acceso.
    - `ACCESS_UNTIL` = hasta cuándo vale el acceso, por ejemplo `2027-04-30T23:59:59-05:00` (ponlo unos días después del próximo ENAM)
    - `APP_NAME` = `Médula` (el nombre que sale en Mercado Pago)
    El access token nunca va en `js/config.js` ni en GitHub: solo aquí.

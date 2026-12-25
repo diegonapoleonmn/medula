@@ -10,7 +10,9 @@
 // Secretos (Supabase → Edge Functions → Secrets):
 //   MP_ACCESS_TOKEN   obligatorio. El de prueba empieza con TEST- ; el real con APP_USR-
 //   SITE_URL          obligatorio. Dirección de tu web, ej. https://tuusuario.github.io/medula/
-//   PRICE_PEN         opcional, precio en soles (por defecto 39)
+//   PRICE_PEN         opcional, precio normal en soles (por defecto 39)
+//   LAUNCH_PRICE_PEN  opcional, precio de lanzamiento en soles (por defecto 29)
+//   LAUNCH_UNTIL      opcional, hasta cuándo rige el de lanzamiento (por defecto 2027-01-06T23:59:59-05:00); después cobra PRICE_PEN solo
 //   ACCESS_UNTIL      opcional, hasta cuándo vale el acceso (por defecto 2027-04-30T23:59:59-05:00)
 //   APP_NAME          opcional, nombre que sale en Mercado Pago (por defecto Médula)
 //   EXAM              opcional, por defecto enam
@@ -29,11 +31,19 @@ const json = (body: unknown, status = 200) =>
 const MP = "https://api.mercadopago.com";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Precio que se cobra en un momento dado: el de lanzamiento hasta LAUNCH_UNTIL, después el normal
+export function priceAt(c: { price: number; launch: number; launchUntil: string }, when: Date = new Date()) {
+  const end = new Date(c.launchUntil);
+  return c.launch > 0 && !isNaN(end.getTime()) && when <= end ? Math.min(c.launch, c.price) : c.price;
+}
+
 function cfg() {
   return {
     token: env("MP_ACCESS_TOKEN"),
     site: env("SITE_URL"),
     price: Number(env("PRICE_PEN", "39")) || 39,
+    launch: Number(env("LAUNCH_PRICE_PEN", "29")) || 0,
+    launchUntil: env("LAUNCH_UNTIL", "2027-01-06T23:59:59-05:00"),
     until: env("ACCESS_UNTIL", "2027-04-30T23:59:59-05:00"),
     app: env("APP_NAME", "Médula"),
     exam: env("EXAM", "enam"),
@@ -104,7 +114,9 @@ async function processOrder(c: ReturnType<typeof cfg>, orderId: string, mustBeUs
   const source = `mercadopago:${o.id}`;
   const paid = status === "processed" && (detail === "accredited" || (o.transactions?.payments || []).some((p: { status?: string; status_detail?: string }) => p.status === "processed" && p.status_detail === "accredited"));
   if (paid) {
-    if (currency !== "PEN" || amount + 0.01 < c.price) return { ok: false, status, reason: "monto o moneda no coinciden" };
+    // se compara con el precio vigente cuando se creó la order (una compra de lanzamiento puede acreditarse después)
+    const made = new Date(String(o.created_date || o.date_created || "")), due = priceAt(c, isNaN(made.getTime()) ? new Date() : made);
+    if (currency !== "PEN" || amount + 0.01 < due) return { ok: false, status, reason: "monto o moneda no coinciden" };
     const cur = await accessOf(c, uid);
     const until = cur && new Date(cur.valid_until) > new Date(c.until) ? cur.valid_until : new Date(c.until).toISOString();
     await rest(c, "access?on_conflict=user_id,exam", {
@@ -173,7 +185,7 @@ export async function handle(req: Request): Promise<Response> {
       if (!c.site) return json({ error: "Falta configurar SITE_URL en los secretos de la función." }, 500);
       if (!user.email) return json({ error: "Tu cuenta no tiene correo; Mercado Pago lo pide para pagar." }, 400);
       const back = c.site + (c.site.includes("?") ? "&" : "?") + "pago=1";
-      const total = c.price.toFixed(2);
+      const total = priceAt(c).toFixed(2);
       const title = `${c.app} · acceso completo ${c.exam.toUpperCase()}`;
       const order = await mp(c, "/v1/orders", {
         method: "POST",
