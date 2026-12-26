@@ -108,7 +108,10 @@ const saveSess = x => { ST.sessions[x.id] = x; store.saveDoc('session:' + x.id, 
 function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2600); }
 
 /* ---------- marco ---------- */
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); };
+function themeBtn() { const b = $('#themeBtn'); if (!b) return; const d = isDark(); b.textContent = d ? '☀️' : '🌙'; b.title = d ? 'Cambiar a modo día' : 'Cambiar a modo noche'; b.setAttribute('aria-label', b.title); }
 function shell() {
+  themeBtn();
   document.title = C.BRAND + ' · Banco ' + C.EXAM_LABEL;
   $('#brandName').textContent = C.BRAND;
   $('#foot').textContent = `No afiliado a ASPEFAM${C.SUPPORT_CONTACT ? ' · Soporte: ' + C.SUPPORT_CONTACT : ''}`;
@@ -804,6 +807,7 @@ const ACT = {
     showModal({ title: '¿Empezar un bloque nuevo?', text: `El bloque actual se termina y se corrige con lo que respondiste (${na} de ${oa.ids.length}). Las que no respondiste vuelven al banco.`, yes: 'newAyes', yesLabel: 'Empezar uno nuevo', noLabel: 'Cancelar' }); },
   newAyes: () => { closeModal(); const oa = openA(); if (oa) { const keep = sess; sess = sessFrom(oa); if (sess) finishA(false); else { oa.open = false; saveSess(oa); } sess = keep; toast('Guardamos el bloque anterior en tu Historial. Elige el modo y empieza.'); } rerender(); },
   simEndH: id => simAsk(id, true),
+  theme: () => { const t = isDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('medula.theme', t); } catch (e) {} themeBtn(); },
   simDel: id => showModal({ title: '¿Eliminar este simulacro?', text: 'Se borran tus respuestas y tu nota como si nunca lo hubieras hecho: sale de tu Historial y de tus estadísticas, y podrás volver a hacerlo desde cero. No se puede deshacer.', yes: 'simDelYes', yesArg: id, yesLabel: 'Eliminar', noLabel: 'Cancelar', danger: true }),
   simDelYes: id => { closeModal(); if (simId() === id) clearInterval(tick); delete ST.attempts[id]; store.deleteDoc('attempt:' + id); toast('Simulacro eliminado'); route(); },
   simRedo: id => showModal({ title: '¿Borrar este intento?', text: 'Se borran tus respuestas y tu nota de este simulacro para que lo vuelvas a hacer desde cero. No se puede deshacer.', yes: 'simRedoYes', yesArg: id, yesLabel: 'Borrar y volver a hacerlo', noLabel: 'Cancelar', danger: true }),

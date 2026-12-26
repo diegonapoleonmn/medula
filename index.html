@@ -8,10 +8,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<script>try{var t=localStorage.getItem('medula.theme');if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 <div id="banner"></div>
-<header class="top"><div class="in"><a class="brand" href="#inicio"><i></i><span id="brandName"></span></a><nav class="menu" id="menu"></nav></div></header>
+<header class="top"><div class="in"><a class="brand" href="#inicio"><i></i><span id="brandName"></span></a><nav class="menu" id="menu"></nav><button id="themeBtn" class="themebtn" data-act="theme" type="button"></button></div></header>
 <main id="app"><div class="wrap"><p class="mut">Cargando…</p></div></main>
 <footer class="foot" id="foot"></footer>
 <script type="module" src="js/app.js"></script>
