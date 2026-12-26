@@ -134,3 +134,9 @@ button.ckb.zero i.ck:not(.on){opacity:.5}
 button.danger{border-color:var(--bad);color:var(--bad)}
 button.pri.danger{background:var(--bad);border-color:var(--bad);color:#fff}
 s.was{opacity:.7;font-weight:400}
+.loader{text-align:center;padding:48px 0 24px}
+.loader .spin{width:34px;height:34px;margin:0 auto;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loader .tipc{text-align:left;min-height:92px;transition:opacity .25s}
+.loader .tipc.fade{opacity:0}
+.loader .lt{font-size:16px;margin:0 0 6px}
