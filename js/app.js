@@ -303,8 +303,7 @@ function home() {
   const base = ST.attempts[BASE_SIM];
   const paused = DATA.sims.filter(s => ST.attempts[s.id] && ST.attempts[s.id].status !== 'done' && ST.attempts[s.id].status);
   app.innerHTML = `<div class="wrap">
-    <div class="row" style="align-items:flex-end"><div><p class="mut small" style="margin:0">${isGuest() ? 'Modo prueba, sin cuenta' : 'Hola, ' + esc(store.user.email)}</p><h1>¿Qué practicamos hoy?</h1></div><span class="sp"></span>
-      ${days === null ? '' : `<div class="card" style="padding:12px 18px"><div class="mut small">${C.EXAM_LABEL}</div><div class="big">${Math.max(0, days)}</div><div class="small mut">${days === 1 ? 'día' : 'días'}</div></div>`}</div>
+    ${days === null ? '' : `<div class="row"><span class="sp"></span><div class="card" style="padding:12px 18px"><div class="mut small">${C.EXAM_LABEL}</div><div class="big">${Math.max(0, days)}</div><div class="small mut">${days === 1 ? 'día' : 'días'}</div></div></div>`}
     ${locked() ? `<div class="card" style="margin-top:18px;border-color:var(--acc2)"><strong>Estás en la versión gratis.</strong> <span class="mut">Tienes preguntas de muestra con su explicación completa. Desbloquea todas las preguntas del banco y los ${C.CATALOG.simulacros} simulacros basados en ENAM reales, ${esc(C.ACCESS_LABEL)}.${launchOn() ? ' <b>' + esc(launchNote()) + '</b>' : ''}</span><div class="nav"><a class="btn pri" href="#comprar">${unlockLbl()}</a></div></div>`
     : !base || base.status !== 'done' ? `<div class="card" style="margin-top:18px;border-color:var(--acc2)"><strong>Empieza con el Simulacro 1 para conocer tu punto de partida.</strong> <span class="mut">Así el Bloque estándar sabe desde el inicio qué áreas te cuestan. Es opcional: también puedes empezar con un bloque.</span><div class="nav"><a class="btn pri" href="#sim-${BASE_SIM}">${base ? 'Continuar' : 'Hacer'} el Simulacro 1</a></div></div>` : ''}
     <div class="grid g3" style="margin-top:18px">
