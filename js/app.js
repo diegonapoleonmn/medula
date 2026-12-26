@@ -371,7 +371,7 @@ function optsHTML(it, ans, act, strike) {
 function revealHTML(it, ans) {
   const opts = it.o.map((o, j) => { const l = L[j], good = l === it.k, mine = l === ans, xp = it.x && it.x[j];
     return `<div class="opt rv ${good ? 'good' : mine ? 'wrong' : ''}"><div class="ol"><b>${l}</b><span>${esc(o)}${good ? ' ✓' : mine ? ' ✗' : ''}</span></div>${xp ? `<p class="oxp">${md(xp)}</p>` : ''}</div>`; }).join('');
-  const box = (cls, ico, name, v) => v && String(v).trim() ? `<div class="xb ${cls}"><strong>${ico} ${name}</strong><div>${md(v)}</div></div>` : '';
+  const box = (cls, ico, name, v) => v && String(v).trim() && !/^(no hay|ninguno|ninguna|no aplica|n\/a|-|—)\.?$/i.test(String(v).trim()) ? `<div class="xb ${cls}"><strong>${ico} ${name}</strong><div>${md(v)}</div></div>` : '';
   return `<div class="opts">${opts}</div>${box('xe', '🩺', 'Explicación', it.e)}${box('xt', '🪤', 'Trampa', it.t)}${box('xd', '🕵', 'Tip sucio', it.d)}${box('rec', '💡', 'Para recordar', it.p)}${mdTable(it.tb)}`;
 }
 // Tabla en markdown (| a | b |) → tabla HTML con scroll horizontal en pantallas chicas

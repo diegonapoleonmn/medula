@@ -85,7 +85,7 @@ const GenSchema = z.object({
   x: z.array(z.string()),        // por qué cada alternativa es correcta o no (mismo orden que o)
   e: z.string(),                 // explicación general
   t: z.string(),                 // trampa ("" si no hay)
-  d: z.string(),                 // tip sucio ("" si no hay)
+  d: z.string(),                 // tip sucio: casi siempre "" (solo trucos que no requieren saber el tema)
   tb: z.string(),                // tabla en markdown ("" si no ayuda)
   p: z.string(),                 // para recordar (una línea)
 });
@@ -99,7 +99,8 @@ Te doy una pregunta del banco que un estudiante falló o adivinó. Escribe UNA p
 - La alternativa correcta va en la letra que te indico.
 - x: una explicación corta por alternativa, en el mismo orden, diciendo por qué es correcta o incorrecta (sin empezar con "Correcta:" ni "Incorrecta:").
 - e: explicación general del concepto en 2 a 4 oraciones.
-- t: la trampa de la pregunta en 1 oración, o "" si no hay. d: un tip sucio útil para el examen, o "" si no hay.
+- t: la trampa de la pregunta en 1 oración, o "" si no hay.
+- d (tip sucio): casi siempre "". Escríbelo solo si hay un verdadero truco de examen que permite llegar a la respuesta SIN saber el tema (por ejemplo, una alternativa redactada distinto a las demás o un dato del enunciado que delata la respuesta), en 1 oración. Nunca lo uses para explicar el concepto, dar un dato clínico o repetir la explicación: eso va en e o en p. Si dudas, déjalo en "".
 - tb: una tabla corta en markdown (| col | col |) solo si ayuda a comparar opciones; si no, "".
 - p: lo que hay que recordar, en una línea.
 Si el concepto del original es dudoso o está desactualizado, usa la conducta vigente.`;
