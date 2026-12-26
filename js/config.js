@@ -4,7 +4,7 @@ export const EXAM = 'enam';              // examen que muestra esta web
 export const EXAM_LABEL = 'ENAM';
 export const SUPABASE_URL = 'https://zjwbtsqzazxvbdiiujsx.supabase.co';          // vacío = modo demo (todo se guarda en este navegador)
 export const SUPABASE_ANON_KEY = 'sb_publishable_gTY9Q0Ly19xMtpzu3SUlJQ_sucCLcFc';     // la "anon public key" de Supabase
-export const NEXT_EXAM_DATE = '';        // ej. '2027-03-21T08:00:00-05:00'; vacío = "fecha por confirmar"
+export const NEXT_EXAM_DATE = '';        // ej. '2027-03-21T08:00:00-05:00'; vacío = no se muestra la cuenta regresiva
 export const REQUIRE_ACCESS = true;      // solo para el modo demo: true = muestra la versión gratis y el pago simulado (en Supabase lo decide app_settings)
 export const PRICE_LABEL = 'S/ 39';      // precio normal que se muestra (el que se cobra lo decide la función de Supabase: PRICE_PEN)
 export const LAUNCH_PRICE_LABEL = 'S/ 29';             // precio de lanzamiento (en la función: LAUNCH_PRICE_PEN, por defecto 29)
