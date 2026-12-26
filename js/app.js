@@ -91,7 +91,7 @@ function toast(t) { const el = document.createElement('div'); el.className = 'to
 function shell() {
   document.title = C.BRAND + ' · Banco ' + C.EXAM_LABEL;
   $('#brandName').textContent = C.BRAND;
-  $('#foot').textContent = `${C.BRAND} · Preguntas de práctica basadas en temas del ${C.EXAM_LABEL}. No afiliado a ASPEFAM.${C.SUPPORT_CONTACT ? ' · Soporte: ' + C.SUPPORT_CONTACT : ''}`;
+  $('#foot').textContent = `No afiliado a ASPEFAM${C.SUPPORT_CONTACT ? ' · Soporte: ' + C.SUPPORT_CONTACT : ''}`;
   const b = $('#banner');
   b.innerHTML = (store.mode === 'demo' ? '<div class="demo">Modo demo: las cuentas y el progreso se guardan solo en este navegador.</div>' : '') +
     (isGuest() && DATA ? `<div class="freebar">Estás probando sin cuenta con preguntas de muestra. Tu avance se guarda en este navegador. <a href="#registro">Crear cuenta</a> · <a href="#login">Entrar</a></div>`

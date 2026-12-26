@@ -18,7 +18,7 @@ nav.menu a{padding:6px 10px;border-radius:8px;text-decoration:none;color:var(--m
 nav.menu a.on,nav.menu a:hover{background:var(--bg2);color:var(--ink)}
 .demo{background:var(--warn);color:#000;text-align:center;font-size:13.5px;padding:5px 10px}
 .syncerr{background:var(--badbg);color:var(--bad);text-align:center;font-size:13.5px;padding:5px 10px}
-footer.foot{border-top:1px solid var(--line);color:var(--mut);font-size:13px;text-align:center;padding:16px}
+footer.foot{color:var(--mut);opacity:.65;font-size:11px;text-align:center;padding:10px 16px 14px}
 button,.btn{font:inherit;color:inherit;cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 16px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
 button.pri,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
