@@ -144,3 +144,4 @@ s.was{opacity:.7;font-weight:400}
 
 .themebtn{min-height:36px;width:40px;padding:0;font-size:18px;line-height:1;border-radius:10px;background:transparent}
 .themebtn:hover{background:var(--bg2)}
+.loader .lbrand{font-family:"IBM Plex Sans Condensed",system-ui,sans-serif;font-weight:600;font-size:clamp(52px,14vw,84px);line-height:1;letter-spacing:-.01em;color:var(--ink);margin:12px 0 30px}

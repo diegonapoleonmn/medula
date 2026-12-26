@@ -35,14 +35,16 @@ const JOKES = [   // de vez en cuando, en la pantalla de carga
   'Calentando el estetoscopio…',
   'El café corre por tu cuenta.',
 ];
-let loadT = null;
+let loadT = null, loadStart = 0;
+const LOAD_MIN = 2000;   // la pantalla de carga con el nombre se ve al menos 2 s
 function stopLoader() { clearInterval(loadT); loadT = null; }
+async function loaderMin() { if (!loadStart) return; const w = LOAD_MIN - (Date.now() - loadStart); loadStart = 0; if (w > 0) await new Promise(r => setTimeout(r, w)); }
 function showLoader() {
-  stopLoader();
+  stopLoader(); loadStart = Date.now();
   let n = Math.floor(Math.random() * TIPS.length), k = 0;
   const pick = () => { k++; if (k % 4 === 0) return [JOKES[Math.floor(Math.random() * JOKES.length)], '']; n = (n + 1) % TIPS.length; return TIPS[n]; };
   const draw = ([t, src]) => `<p class="lt">${esc(t)}</p><div class="small mut">${src ? esc(src) : '😄'}</div>`;
-  app.innerHTML = `<div class="wrap narrow"><div class="loader"><div class="spin" aria-hidden="true"></div><p class="mut small" style="margin:12px 0 18px">Cargando preguntas…</p><div class="card tipc" id="ltip">${draw(pick())}</div></div></div>`;
+  app.innerHTML = `<div class="wrap narrow"><div class="loader"><h1 class="lbrand">${esc(C.BRAND)}</h1><div class="spin" aria-hidden="true"></div><p class="mut small" style="margin:12px 0 18px">Cargando preguntas…</p><div class="card tipc" id="ltip">${draw(pick())}</div></div></div>`;
   loadT = setInterval(() => { const el = document.getElementById('ltip'); if (!el) return stopLoader(); el.classList.add('fade'); setTimeout(() => { el.innerHTML = draw(pick()); el.classList.remove('fade'); }, 250); }, 4000);
 }
 const TOUR = [
@@ -178,6 +180,7 @@ async function boot() {
     if (!DATA.items.length) { const em = store.user.email; DATA = null; app.innerHTML = `<div class="wrap narrow"><h2>Tu cuenta aún no tiene acceso al banco</h2><p class="mut">Entraste como ${esc(em)}. Cuando se active tu acceso, recarga esta página.${C.SUPPORT_CONTACT ? ' Soporte: ' + esc(C.SUPPORT_CONTACT) : ''}</p><div class="nav"><button data-act="reload">Recargar</button><button data-act="logout">Cerrar sesión</button></div></div>`; return; }
   }
   if (!ST) { try { ST = fromDocs(await store.loadDocs()); } catch (e) { app.innerHTML = `<div class="wrap"><h2>No se pudo cargar tu progreso</h2><p class="mut">${esc(e.message)}</p><button data-act="reload">Reintentar</button></div>`; return; } }
+  await loaderMin();
   // La primera vez sin sesión siempre abre el Inicio (aunque quede un #login viejo en la dirección)
   if (isGuest() ? (firstBoot ? /^#?(login|registro|olvide)?$/ : /^#?$/).test(location.hash) : /^#(login|registro|olvide|)$/.test(location.hash)) location.hash = PAYRET ? 'pago' : 'inicio';
   firstBoot = false;
