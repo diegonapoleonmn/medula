@@ -70,7 +70,6 @@ let DATA = null, BY = new Map(), SIMS = new Map(), TEMA = new Map(), ENG = null;
 let GEN = [];   // preguntas generadas con IA para este usuario (tabla gen_items)
 let ST = null, sess = null, tick = null, authMsg = '';
 let F = { cells: [], flag: false }, revLimit = 50, keepF = false;   // filtros de revisión (selección múltiple)   // filtros de revisión
-let sampleRev = false;
 let ACC = null, PAYRET = null, payPoll = null;          // acceso pagado y vuelta desde Mercado Pago
 // Precio vigente: el de lanzamiento hasta LAUNCH_UNTIL, después el normal (cambia solo)
 const launchOn = () => { const end = new Date(C.LAUNCH_UNTIL || ''); return !!C.LAUNCH_PRICE_LABEL && !isNaN(end) && Date.now() <= end.getTime(); };
@@ -414,8 +413,8 @@ function resumeA(id) {
 function blockA() {
   if (!sess || sess.mode !== 'A') {
     const oa = openA(); if (oa) return resumeA(oa.id);
-    const units = ENG.selectBlockA(ST, planSize(), { swap: aiOn() ? it => freshSib(it.id) : null });
-    if (locked() && !ENG.unseenPool(ST).length && !sampleRev) { app.innerHTML = `<div class="wrap narrow"><h1>Terminaste la muestra gratis</h1><p class="mut">Respondiste todas las preguntas de muestra. Con el acceso completo tienes todas las preguntas del banco y los ${C.CATALOG.simulacros} simulacros basados en ENAM reales, ${esc(C.ACCESS_LABEL)}, y tu progreso sigue donde lo dejaste.</p><div class="nav"><a class="btn pri" href="#comprar">${unlockLbl()}</a>${units.length ? '<button data-act="sampleRev">Repasar la muestra</button>' : ''}<a class="btn" href="#revisar">Revisar mis preguntas</a></div></div>`; return; }
+    const units = ENG.selectBlockA(ST, planSize(), aiOn() ? { swap: it => freshSib(it.id) } : { noRep: true });   // nunca se repite una pregunta ya respondida
+    if (locked() && !ENG.unseenPool(ST).length) { app.innerHTML = `<div class="wrap narrow"><h1>Terminaste la muestra gratis</h1><p class="mut">Respondiste todas las preguntas de muestra. Con el acceso completo tienes todas las preguntas del banco y los ${C.CATALOG.simulacros} simulacros basados en ENAM reales, ${esc(C.ACCESS_LABEL)}, y tu progreso sigue donde lo dejaste.</p><div class="nav"><a class="btn pri" href="#comprar">${unlockLbl()}</a><a class="btn" href="#revisar">Revisar mis preguntas</a></div></div>`; return; }
     if (!units.length) { app.innerHTML = `<div class="wrap narrow"><h1>Respondiste todo el banco</h1><p class="mut">No quedan preguntas nuevas ni repasos para hoy. Haz un simulacro o revisa tus preguntas.</p><div class="nav"><a class="btn pri" href="#simulacros">Simulacros</a><a class="btn" href="#revisar">Revisar mis preguntas</a></div></div>`; return; }
     const pl = ST.study.plan, study = planMode() === 'estudio', timed = !study && pl.timed !== false;
     sess = { id: 's' + Date.now(), mode: 'A', study, timed, rev: {}, start: Date.now(), list: units.map(u => u.it), ps: units.map(u => Math.round(u.p * 100) / 100), reps: units.map(u => u.rep ? 1 : 0), srcs: units.map(u => u.src || null), i: 0, ans: {}, conf: {}, flags: {}, strike: {}, left: units.length * 60, tt: {}, done: false };
@@ -509,7 +508,7 @@ function pGroups() {
   for (const it of ENG.pool) {
     const r = row(it.area || 'MED', it.tema || '', ''), s = stat(it); r.have++; if (!locked()) r.total++;
     cnt.all++; for (const k of ['new', 'bad', 'flag', 'unsure']) if (s[k]) cnt[k]++;
-    if (pPass(s)) r.ids.push(it.id);
+    if (aiOn() ? pPass(s) : s.new) r.ids.push(it.id);   // sin IA solo las no vistas: nunca se repite una pregunta
   }
   const groups = Object.keys(AREAS).filter(a => byA[a]).map(a => {
     const rows = [...byA[a].values()].map(r => Object.assign(r, { total: Math.max(r.total, r.have) }));
@@ -547,8 +546,9 @@ function practice() {
     <p class="mut">Arma tu propio bloque con los temas que quieras reforzar. Para tu práctica diaria te recomendamos el <a href="#banco">Bloque estándar</a>, que ya elige por ti lo que más se pregunta y lo que más te cuesta.</p>
     ${op ? `<div class="card" style="border-color:var(--acc2);margin-top:12px"><strong>Tienes una práctica a medias.</strong> <span class="mut">${esc(op.title || '')} · ${Object.keys(op.ans || {}).length} de ${op.ids.length} respondidas.</span><div class="nav"><button class="pri" data-act="resumeA" data-arg="${esc(op.id)}">Continuar</button><button data-act="pend" data-arg="${esc(op.id)}">Terminarla y ver resultados</button></div></div>` : ''}
     ${locked() ? `<div class="card" style="margin-top:12px"><strong>🔒 Versión gratis.</strong> <span class="mut">Puedes armar prácticas con las preguntas de muestra. Los temas con candado se abren con el acceso completo.</span><div class="nav"><a class="btn" href="#${isGuest() ? 'registro' : 'comprar'}">${isGuest() ? 'Crear cuenta' : unlockLbl()}</a></div></div>` : ''}
-    <div class="card" style="margin-top:14px"><h3>1. Qué preguntas</h3><p class="mut small" style="margin-top:0">Puedes elegir varias; se suman.</p>
-      <div class="tabs">${PST.map(([key, t]) => `<button class="chip ${P.st.includes(key) ? 'on' : ''}" data-act="pst" data-arg="${key}">${t}</button>`).join('')}</div></div>
+    ${aiOn() ? `<div class="card" style="margin-top:14px"><h3>1. Qué preguntas</h3><p class="mut small" style="margin-top:0">Puedes elegir varias; se suman. Las que ya respondiste llegan como preguntas nuevas del mismo tema, nunca la misma.</p>
+      <div class="tabs">${PST.map(([key, t]) => `<button class="chip ${P.st.includes(key) ? 'on' : ''}" data-act="pst" data-arg="${key}">${t}</button>`).join('')}</div></div>`
+    : locked() && !ENG.unseenPool(ST).length ? freeLeft() : `<div class="card" style="margin-top:14px"><h3>1. Qué preguntas</h3><p class="mut small" style="margin:0">Cada pregunta sale una sola vez: tu práctica usa solo las que aún no respondiste.</p></div>`}
     <div class="card" style="margin-top:14px"><div class="row"><h3 style="margin:0">2. Áreas y temas</h3><span class="sp"></span><button class="lnk" data-act="pall">Seleccionar todo</button><button class="lnk" data-act="pnone" ${P.sel.length ? '' : 'disabled'}>Limpiar</button></div>
       <p class="mut small">Toca un área para elegirla entera, o abre sus temas. Los temas en gris no tienen preguntas con el filtro que elegiste.</p>
       ${anyHave ? '' : '<p class="mut">No hay preguntas del banco a tu alcance.</p>'}
@@ -582,7 +582,8 @@ function startPractice() {
   for (const id of ids) {
     if (list.length >= take) break;
     const it = BY.get(id); if (!it) continue;
-    if (!ai || !ST.study.resp[id]) { list.push(it); srcs.push(null); continue; }
+    if (!ST.study.resp[id]) { list.push(it); srcs.push(null); continue; }
+    if (!ai) continue;   // sin IA, lo ya respondido no vuelve a salir
     const g = freshSib(id, used); if (g) { used.add(g.id); list.push(g); srcs.push(id); } else need.push(id);
   }
   if (need.length && store.requestGen) { const now = Date.now(); const more = need.filter(id => now - (asked.get(id) || 0) > 15 * 60e3).slice(0, 10); more.forEach(id => asked.set(id, now)); if (more.length) store.requestGen([], more).then(() => { genAt = 0; setTimeout(refreshGen, 60000); }).catch(() => {}); }
@@ -781,7 +782,6 @@ const ACT = {
   pmode: m => { P.mode = m === 'examen' ? 'examen' : 'estudio'; practice(); },
   ptimed: () => { P.timed = !P.timed; practice(); },
   pstart: () => startPractice(),
-  sampleRev: () => { sampleRev = true; blockA(); },
   pend: id => { const x = ST.sessions[id]; if (!x || !x.open) return practice(); const s2 = sessFrom(x); if (!s2) { x.open = false; saveSess(x); return practice(); } sess = s2; finishA(); },
   pickA: l => { const it = sess.list[sess.i]; if (sess.study && sess.rev[it.id]) return; sess.ans[it.id] = sess.ans[it.id] === l ? undefined : l; if (!sess.ans[it.id]) delete sess.ans[it.id]; saveSess(packA()); renderA(); },
   confA: k => { const it = sess.list[sess.i]; if (sess.study && sess.rev[it.id]) return; sess.conf[it.id] = k; saveSess(packA()); renderA(); },

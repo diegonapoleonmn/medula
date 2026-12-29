@@ -129,15 +129,16 @@ export class Engine {
     let n = 0; for (const id of Object.keys(ST.study.resp)) { const it = this.byId.get(id); if (it && it.set === 'pool') n++; }
     return n < WARM_N;
   }
-  selectBlockA(ST, SZ, { swap = null } = {}) {
+  // noRep: sin repasos (cuando no hay preguntas hermanas con IA, una pregunta vista no vuelve a salir)
+  selectBlockA(ST, SZ, { swap = null, noRep = false } = {}) {
     this.train(ST);
     const warm = this.warmup(ST), cov = this.coverFn(ST);
     const cap = a => Math.max(1, Math.ceil(1.5 * SZ * (AREA_W[a] || 2) / AREA_TOT));
     const off = this.unseenPool(ST).map(i => [i, this.risk(i)]).sort((a, b) => b[1] - a[1]);
     const asRep = list => { if (!swap) return list.map(x => [x.it, x.p, null]); const out = [];
       for (const x of list) { const g = swap(x.it); if (g) out.push([g, x.p, x.it.id]); } return out; };
-    let reps = asRep(this.repasos(ST));
-    if (off.length + reps.length < SZ) { const have = new Set(reps.map(x => x[2] || x[0].id)); reps = [...reps, ...asRep(this.repasos(ST, { min: 0, exclude: have }))]; }
+    let reps = noRep ? [] : asRep(this.repasos(ST));
+    if (!noRep && off.length + reps.length < SZ) { const have = new Set(reps.map(x => x[2] || x[0].id)); reps = [...reps, ...asRep(this.repasos(ST, { min: 0, exclude: have }))]; }
     let ng = Math.min(reps.length, Math.round(SZ * 0.2));
     if (off.length < SZ - ng) ng = Math.min(reps.length, SZ - off.length);
     const cnt = {}, area = it => it.area || 'MED', room = it => (cnt[area(it)] || 0) < cap(area(it)), take = it => { cnt[area(it)] = (cnt[area(it)] || 0) + 1; };
