@@ -130,11 +130,12 @@ export class Engine {
     return n < WARM_N;
   }
   // noRep: sin repasos (cuando no hay preguntas hermanas con IA, una pregunta vista no vuelve a salir)
-  selectBlockA(ST, SZ, { swap = null, noRep = false } = {}) {
+  // skip: ids ya respondidos en una práctica o bloque abiertos (aún no guardados en resp)
+  selectBlockA(ST, SZ, { swap = null, noRep = false, skip = null } = {}) {
     this.train(ST);
     const warm = this.warmup(ST), cov = this.coverFn(ST);
     const cap = a => Math.max(1, Math.ceil(1.5 * SZ * (AREA_W[a] || 2) / AREA_TOT));
-    const off = this.unseenPool(ST).map(i => [i, this.risk(i)]).sort((a, b) => b[1] - a[1]);
+    const off = this.unseenPool(ST).filter(i => !skip || !skip.has(i.id)).map(i => [i, this.risk(i)]).sort((a, b) => b[1] - a[1]);
     const asRep = list => { if (!swap) return list.map(x => [x.it, x.p, null]); const out = [];
       for (const x of list) { const g = swap(x.it); if (g) out.push([g, x.p, x.it.id]); } return out; };
     let reps = noRep ? [] : asRep(this.repasos(ST));
