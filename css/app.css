@@ -145,3 +145,7 @@ s.was{opacity:.7;font-weight:400}
 .themebtn{min-height:36px;width:40px;padding:0;font-size:18px;line-height:1;border-radius:10px;background:transparent}
 .themebtn:hover{background:var(--bg2)}
 .loader .lbrand{font-family:"IBM Plex Sans Condensed",system-ui,sans-serif;font-weight:600;font-size:clamp(52px,14vw,84px);line-height:1;letter-spacing:-.01em;color:var(--ink);margin:12px 0 30px}
+.waalt{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
+.wabtn{border:1.5px solid light-dark(#128c4a,#4cd18a);color:light-dark(#0f7a40,#5fdc98);font-weight:600;background:transparent}
+.wabtn:hover{background:color-mix(in srgb,light-dark(#128c4a,#4cd18a) 10%,transparent)}
+.wai{width:20px;height:20px;flex:none}
