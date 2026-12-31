@@ -62,7 +62,7 @@ Detalles:
 - Si un pago queda **pendiente** (por ejemplo pago en efectivo), la cuenta se activa sola cuando Mercado Pago lo apruebe.
 - Si haces un **reembolso total** desde Mercado Pago (o hay un contracargo), ese acceso se quita solo. Un reembolso parcial no quita el acceso.
 - **Dar acceso a mano** (por ejemplo a un amigo tester): **Table Editor** → `access` → **Insert row** con su `user_id` (está en Authentication → Users), `exam` = `enam` y `valid_until`.
-- **Pago por Yape directo (plan B por WhatsApp):** la web muestra debajo del botón de pago "¿Problemas para pagar? Escríbeme y te paso mi Yape." con el botón "Escríbeme por WhatsApp", y un aviso con botón de WhatsApp si Mercado Pago rechaza el pago. El número está en `js/config.js` (`WHATSAPP`). Cuando te paguen por Yape, la persona crea su cuenta y tú corres en **SQL Editor**:
+- **Pago por Yape directo (plan B por WhatsApp):** la web muestra debajo del botón de pago "¿Problemas para pagar? Escríbeme y te paso mi Yape o Plin." con el botón "Escríbeme por WhatsApp", y un aviso con botón de WhatsApp si Mercado Pago rechaza el pago. El número está en `js/config.js` (`WHATSAPP`). Cuando te paguen por Yape, la persona crea su cuenta y tú corres en **SQL Editor**:
   ```sql
   insert into public.access (user_id, exam, valid_until, source)
   select id, 'enam', '2027-04-30 23:59:59-05', 'yape:manual' from auth.users where lower(email) = lower('CORREO@ejemplo.com')
