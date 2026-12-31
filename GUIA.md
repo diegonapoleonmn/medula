@@ -62,6 +62,13 @@ Detalles:
 - Si un pago queda **pendiente** (por ejemplo pago en efectivo), la cuenta se activa sola cuando Mercado Pago lo apruebe.
 - Si haces un **reembolso total** desde Mercado Pago (o hay un contracargo), ese acceso se quita solo. Un reembolso parcial no quita el acceso.
 - **Dar acceso a mano** (por ejemplo a un amigo tester): **Table Editor** → `access` → **Insert row** con su `user_id` (está en Authentication → Users), `exam` = `enam` y `valid_until`.
+- **Pago por Yape directo (plan B por WhatsApp):** la web muestra debajo del botón de pago "¿Problemas para pagar? Escríbeme por WhatsApp…", y un aviso con botón de WhatsApp si Mercado Pago rechaza el pago. El número está en `js/config.js` (`WHATSAPP`). Cuando te paguen por Yape, la persona crea su cuenta y tú corres en **SQL Editor**:
+  ```sql
+  insert into public.access (user_id, exam, valid_until, source)
+  select id, 'enam', '2027-04-30 23:59:59-05', 'yape:manual' from auth.users where lower(email) = lower('CORREO@ejemplo.com')
+  on conflict (user_id, exam) do update set valid_until = greatest(public.access.valid_until, excluded.valid_until), source = excluded.source;
+  ```
+  La persona recarga la página y ya tiene acceso completo.
 - **Preguntas ocultas:** las 253 con "clave por verificar" (251 de la revisión inicial y 2 de la reescritura profunda) están en la base pero ocultas (columna `hidden` en la tabla `items`), así que salen 1467 preguntas activas. Cuando revises una y esté bien, ábrela en **Table Editor** → `items`, cambia `hidden` a `false` y ya aparece en bloques y simulacros. Si prefieres, mándame la lista de las que revisaste y te armo los archivos actualizados (también les quito la etiqueta "clave por verificar"). Si subes una nueva, cambia también el número en `CATALOG` de `js/config.js`.
 - **Abrir todo gratis por un tiempo:** en `app_settings` cambia `require_access` a `false`. Vuelve a `true` para cobrar.
 

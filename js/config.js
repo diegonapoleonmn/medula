@@ -12,4 +12,5 @@ export const LAUNCH_UNTIL = '2027-01-06T23:59:59-05:00'; // hasta cuándo se mue
 export const ACCESS_LABEL = 'hasta el próximo ENAM';
 export const CATALOG = { simulacros: 4 };  // lo que trae el acceso completo (no se muestra el número de preguntas del banco)
 export const AI_GEN = true;              // la función `generar` está activa: el recorrido y la compra prometen que los repasos nunca repiten la pregunta
+export const WHATSAPP = '51983855625';   // plan B para pagar (Yape): abre el chat con un mensaje listo; el número no se muestra en la página
 export const SUPPORT_CONTACT = '';       // correo o WhatsApp de soporte (opcional)

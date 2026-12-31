@@ -740,14 +740,18 @@ function buyView() {
     <div class="card" style="margin-top:14px"><div class="big">${esc(price())}${launchOn() ? ` <s class="mut" style="font-size:22px">${esc(C.PRICE_LABEL)}</s>` : ''}</div>${launchOn() ? `<p class="small" style="margin:0 0 4px;color:var(--acc)"><b>${esc(launchNote())}</b></p>` : ''}<p class="mut small" style="margin-top:0">Un solo pago, acceso ${esc(C.ACCESS_LABEL)}. Sin suscripción.</p>
       <ul><li><b>Todas las preguntas del banco</b>, con explicación de cada alternativa</li><li><b>Los ${C.CATALOG.simulacros} simulacros</b> basados en ENAM reales, con tiempo y nota</li><li>Bloque estándar que elige tus preguntas según lo que más se pregunta y lo que más te cuesta, en modo examen o tutor</li><li>Práctica por tema con filtros, y repasos de lo que estás por olvidar</li>${C.AI_GEN ? '<li><b>Nunca repites una pregunta:</b> cada repaso llega como una pregunta nueva del mismo concepto, creada con IA para ti</li>' : ''}</ul>
       <div class="nav"><button class="pri" data-act="buy">${store.mode === 'demo' ? 'Simular pago (demo)' : 'Pagar con Mercado Pago'}</button><a class="btn" href="#inicio">Ahora no</a></div>
-      <p class="err" id="buyerr"></p>
+      <p class="err" id="buyerr"></p>${waSmall()}
       <p class="small mut">${store.mode === 'demo' ? 'Modo demo: no se cobra nada; el botón solo desbloquea este navegador para probar.' : 'Pagas en la página segura de Mercado Pago. Apenas se apruebe el pago, tu cuenta se desbloquea sola y conservas tu progreso.'}</p></div></div>`;
 }
+// WhatsApp como plan B si Mercado Pago rechaza el pago (por ejemplo Yape marcado como sospechoso)
+const waLink = () => 'https://wa.me/' + C.WHATSAPP + '?text=' + encodeURIComponent('Hola, quiero desbloquear Médula. Mi correo es: ' + (store.user && !store.user.guest && store.user.email ? store.user.email : '___'));
+const waSmall = () => C.WHATSAPP ? `<p class="small mut" style="margin:12px 0 0">¿Problemas para pagar? <a href="${esc(waLink())}" target="_blank" rel="noopener">Escríbeme por WhatsApp y te ayudo a pagar con Yape</a></p>` : '';
+const waBtn = (cls = 'pri') => C.WHATSAPP ? `<a class="btn ${cls}" href="${esc(waLink())}" target="_blank" rel="noopener">Escribir por WhatsApp</a>` : '';
 function payView() {
   const r = PAYRET || {}, st = r.status;
   const msg = m => { const el = $('#paymsg'); if (el) el.innerHTML = m; };
   if (!locked() && ACC && ACC.paid) { PAYRET = null; app.innerHTML = `<div class="wrap narrow"><h1>¡Listo, ya tienes acceso completo!</h1><p class="mut">Vale hasta el ${fday(ACC.until)}.</p><div class="nav"><a class="btn pri" href="#inicio">Empezar a estudiar</a></div></div>`; return; }
-  if (st === 'rejected' || st === 'failure' || st === 'null') { PAYRET = null; app.innerHTML = `<div class="wrap narrow"><h1>El pago no se completó</h1><p class="mut">No se cobró nada. Puedes intentarlo de nuevo con otro medio de pago.</p><div class="nav"><a class="btn pri" href="#comprar">Intentar de nuevo</a><a class="btn" href="#inicio">Volver</a></div></div>`; return; }
+  if (['rejected', 'failure', 'failed', 'cancelled', 'canceled', 'null'].includes(st)) { PAYRET = null; app.innerHTML = `<div class="wrap narrow"><h1>Tu pago no pasó</h1><div class="card" style="margin-top:12px;border-color:var(--acc2)"><strong>No se te cobró nada.</strong> <span class="mut">${C.WHATSAPP ? 'Escríbeme por WhatsApp y lo resolvemos: te ayudo a pagar con Yape y desbloqueo tu cuenta.' : 'Puedes intentarlo de nuevo con otro medio de pago.'}</span><div class="nav">${waBtn()}<a class="btn${C.WHATSAPP ? '' : ' pri'}" href="#comprar">Intentar de nuevo</a><a class="btn" href="#inicio">Volver</a></div></div></div>`; return; }
   app.innerHTML = `<div class="wrap narrow"><h1>Confirmando tu pago…</h1><p class="mut" id="paymsg">${st === 'pending' || st === 'in_process' ? 'Tu pago está pendiente en Mercado Pago. Tu cuenta se desbloquea sola cuando se apruebe; puedes cerrar esta página.' : 'Esto suele tardar unos segundos. No cierres esta página.'}</p><div class="nav"><a class="btn" href="#inicio">Ir al inicio</a></div></div>`;
   let tries = 0;
   const check = async () => {
@@ -758,7 +762,7 @@ function payView() {
     } catch (e) {}
     tries++;
     if (tries < 40 && curView === 'pago') payPoll = setTimeout(check, 3000);
-    else if (curView === 'pago') msg('Aún no vemos el pago aprobado. Si Mercado Pago ya te lo cobró, recarga esta página en unos minutos.' + (C.SUPPORT_CONTACT ? ' Si sigue igual, escribe a ' + esc(C.SUPPORT_CONTACT) + '.' : ''));
+    else if (curView === 'pago') msg('Aún no vemos el pago aprobado. Si Mercado Pago ya te lo cobró, recarga esta página en unos minutos.' + (C.WHATSAPP ? ` Si tu pago no pasó o sigue igual, <a href="${esc(waLink())}" target="_blank" rel="noopener">escríbeme por WhatsApp</a> y lo resolvemos.` : C.SUPPORT_CONTACT ? ' Si sigue igual, escribe a ' + esc(C.SUPPORT_CONTACT) + '.' : ''));
   };
   check();
 }
